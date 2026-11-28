@@ -64,7 +64,7 @@ Each line is: ID, item, what it waits on, hands-on time, plus unattended machine
 
 - [x] **I1** Merge Bao's branch into master · waits on nothing · 0.5 h
 - [x] **I2** Merge the cache and hop-count fixes · waits on I1 · 0.5 h
-- [ ] **I3** Full-run script with resume · waits on I2 · 1 h + 0.2 h machine
+- [x] **I3** Full-run script with resume · waits on I2 · 1 h + 0.2 h machine
 - [ ] **M1** MuSiQue: embeddings and baselines · waits on I3 · 0.2 h + 0.7 h machine
 - [ ] **M2** MuSiQue: cross-encoder, train and score · waits on M1 · 0.3 h + 1.1 h machine
 - [ ] **M3** MuSiQue: GNN, no-edge GNN, hybrid · waits on M2 · 0.2 h + 0.1 h machine
@@ -183,6 +183,8 @@ docs/
   hybrid.md              hybrid steps, cache checks, saved files
   known-issues.md        open problems in the cross-encoder, GNN and hybrid code
   plan/                  plan.py draws schedule.svg for the Project management section above
+scripts/
+  run_full.py            every reranker on one dataset, end to end, outside Colab; resumes by stage
 tests/                   `uv run pytest`
 pyproject.toml           package metadata and dependencies (managed with uv)
 uv.lock                  exact dependency versions for local installs (commit it, don't edit it)
@@ -575,6 +577,12 @@ datasets.
 In short: **develop and debug anywhere on small samples. Run the large cross-encoder and LLM
 evaluation on the A100.** GNN work, embeddings and the small cross-encoder are fine on a laptop:
 the whole pipeline takes about 2 hours for MuSiQue and about 12 for all three datasets.
+
+```sh
+uv run python -u scripts/run_full.py musique --out runs/musique-full-v1
+```
+
+Rerun the same command after an interruption and it continues from the last finished stage.
 
 ---
 
