@@ -64,10 +64,10 @@ Each line is: ID, item, what it waits on, hands-on time, plus unattended machine
 
 - [x] **I1** Merge Bao's branch into master · waits on nothing · 0.5 h
 - [x] **I2** Merge the cache and hop-count fixes · waits on I1 · 0.5 h
-- [ ] **I3** Full-run script with resume · waits on I2 · 1 h + 0.2 h machine
-- [ ] **M1** MuSiQue: embeddings and baselines · waits on I3 · 0.2 h + 0.7 h machine
-- [ ] **M2** MuSiQue: cross-encoder, train and score · waits on M1 · 0.3 h + 1.1 h machine
-- [ ] **M3** MuSiQue: GNN, no-edge GNN, hybrid · waits on M2 · 0.2 h + 0.1 h machine
+- [x] **I3** Full-run script with resume · waits on I2 · 1 h + 0.2 h machine
+- [x] **M1** MuSiQue: embeddings and baselines · waits on I3 · 0.2 h + 0.7 h machine
+- [x] **M2** MuSiQue: cross-encoder, train and score · waits on M1 · 0.3 h + 1.1 h machine
+- [x] **M3** MuSiQue: GNN, no-edge GNN, hybrid · waits on M2 · 0.2 h + 0.1 h machine
 - [ ] **M4** MuSiQue results table, scores to Drive · waits on M3 · 0.5 h
 - [ ] **O1** HotpotQA and 2Wiki: embeddings · waits on M3 · 0.2 h + 3.7 h machine
 - [ ] **O2** HotpotQA and 2Wiki: cross-encoder · waits on O1 · 0.3 h + 7.1 h machine
@@ -101,6 +101,22 @@ Each line is: ID, item, what it waits on, hands-on time, plus unattended machine
 - [ ] **P4** Review, export, submit the poster · waits on P3 · 1 h
 - [ ] **W2** Report: results and discussion · waits on P4, W1, O3, Q5 · 3 h
 - [ ] **W3** Report: edit and submit · waits on W2 · 2 h
+
+### Results so far
+
+MuSiQue, full data, dev set (2,417 questions). Full tables: [docs/results/musique.md](docs/results/musique.md).
+
+| Reranker | all_gold@5 | 2 hops | 3 hops | 4 hops |
+|---|---|---|---|---|
+| Random | 2.5% | 4.2% | 1.1% | 0.0% |
+| Cosine (BGE-base) | 39.5% | 56.2% | 29.6% | 6.4% |
+| Cross-encoder, as downloaded | 30.5% | 44.5% | 21.4% | 4.2% |
+| **Cross-encoder, fine-tuned** | 66.2% | 77.5% | 65.1% | 33.3% |
+| GNN, no edges | 39.3% | 55.2% | 28.4% | 10.9% |
+| GNN | 36.5% | 48.4% | 28.4% | 15.1% |
+| Hybrid | 47.7% | 60.1% | 43.0% | 17.8% |
+
+Files for RQ2, RQ3, the qualitative cases and the poster: `runs/musique-full-v2/` in the shared Drive folder.
 
 ### Decisions still open
 
@@ -182,7 +198,11 @@ docs/
   gnn.md                 GNN layers, training, notebook stages, saved files
   hybrid.md              hybrid steps, cache checks, saved files
   known-issues.md        open problems in the cross-encoder, GNN and hybrid code
+  results/               result tables from full runs
   plan/                  plan.py draws schedule.svg for the Project management section above
+scripts/
+  run_full.py            every reranker on one dataset, end to end, outside Colab; resumes by stage
+  connectivity.py        RQ2 table from a finished run: results by whether gold passages are linked
 tests/                   `uv run pytest`
 pyproject.toml           package metadata and dependencies (managed with uv)
 uv.lock                  exact dependency versions for local installs (commit it, don't edit it)
@@ -552,7 +572,16 @@ row = ds["dev"][0]
   was dropped.
 - The official **test** sets have no labels, so **dev is our test set**. Never train or tune on it.
 - `split_train_val()` holds out 10% of train as **val** for tuning (fixed seed 682, so everyone gets
-  the same split).
+  the same split). Val has to relate to train the way dev does, so the method differs by dataset:
+
+  | Dataset | Dev gold passages that are also gold in train | Val split | Val, same measure |
+  |---|---|---|---|
+  | MuSiQue | 0% | whole groups of questions that share a gold passage | 0% (a random split gives 82%) |
+  | HotpotQA | 59% | random | 59% |
+  | 2WikiMultiHopQA | 68% | random | 66% |
+
+  `report.json` records both numbers as `gold_passages_also_gold_in_train`. A cache prepared before
+  this change (version 3) is rebuilt on the next `prepare()`.
 - About 1.03M unique passages across all three datasets.
 
 ---
@@ -575,6 +604,14 @@ datasets.
 In short: **develop and debug anywhere on small samples. Run the large cross-encoder and LLM
 evaluation on the A100.** GNN work, embeddings and the small cross-encoder are fine on a laptop:
 the whole pipeline takes about 2 hours for MuSiQue and about 12 for all three datasets.
+
+```sh
+uv run python -u scripts/run_full.py musique --out runs/musique-full-v1
+# after a change to the train/val split, reuse the vectors from an earlier run:
+uv run python -u scripts/run_full.py musique --out runs/musique-full-v2 --reuse-embeddings runs/musique-full-v1
+```
+
+Rerun the same command after an interruption and it continues from the last finished stage.
 
 ---
 
