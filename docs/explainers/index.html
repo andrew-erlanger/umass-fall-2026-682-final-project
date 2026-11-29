@@ -622,19 +622,35 @@ td.lane { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.07em; t
 <!-- ============================ EXPERIMENTS ============================ -->
 <section class="view" id="v-experiments" hidden>
   <div class="lede">
-    <h2>Three experiments, one per research question</h2>
-    <p>Each figure below is the kind of result we will report. The numbers in them come from a small local run and only show the shape of the analysis.</p>
+    <h2>Full-data results and what they mean</h2>
+    <p>All three datasets are trained and evaluated on full dev sets (<strong>2,417</strong> MuSiQue · <strong>7,384</strong> HotpotQA · <strong>12,576</strong> 2Wiki), paired with Luke's RQ2 causal connectivity and RQ3 edge-noise analyses on MuSiQue.</p>
   </div>
-  <div class="caveat" data-caveat></div>
+
+  <div class="caveat" id="story-summary" style="border-left-color:var(--m-ce)">
+    <strong>The whole story in four takeaways (Poster Q&amp;A cheat sheet):</strong>
+    <ol style="margin:.45rem 0 0 1.2rem;display:grid;gap:.35rem">
+      <li><strong>RQ1 (Who wins?):</strong> Fine-tuned Cross-Encoder wins on every dataset (<strong>98.6%</strong> HotpotQA, <strong>99.5%</strong> 2Wiki, <strong>66.2%</strong> MuSiQue <code>all_gold@5</code>). Naive <code>k=3</code> GNN underperforms <code>GNN (no edges)</code> on all three, and Hybrid underperforms its own CE input.</li>
+      <li><strong>RQ2 (Does connectivity matter?):</strong> Yes — <em>causally</em>. Deleting the single gold↔gold edge on MuSiQue drops GNN rank by <strong>+2.34 positions</strong> (<code>58.3% → 39.3%</code>), while deleting a distractor edge helps it. The GNN genuinely uses gold bridges, but ~4 of 5 edges leaving a gold passage go to distractors, drowning out unlinked gold passages.</li>
+      <li><strong>RQ3 (Edge noise &amp; Hybrid collapse):</strong> Inserting random edges hurts both models. Random deletion hurts GNN slightly (<code>−1.4 pp</code>) but <strong>helps Hybrid (<code>+4.9 pp</code>)</strong>. Removing <strong>100% of passage edges</strong> from the trained Hybrid jumps it from <strong>47.8% → 64.6%</strong>, recovering <strong>91% of its gap to CE (66.2%)</strong>.</li>
+      <li><strong>Why it happened:</strong> Cosine-kNN graphs are noisy (only 3.1%–7.9% of edges are gold–gold), edges carry no cosine weights, and <code>GATConv</code> has no skip connection — so neighbor averaging blurs sharp CE logits (Hybrid) and drowns unlinked gold nodes (GNN).</li>
+    </ol>
+  </div>
 
   <div class="exhibit">
     <div class="note">
-      <div class="eyebrow">RQ1</div>
-      <h3>Does the hybrid beat its parts?</h3>
-      <p>Train all four rerankers on the same split, score the same dev questions, compare on the same metrics.</p>
-      <p>Two extra rows calibrate the table. <strong>Random</strong> is the floor. The <strong>GNN with no edges</strong> shows how much of the GNN's score comes from message passing at all.</p>
+      <div class="eyebrow">RQ1 · Full Dev Results</div>
+      <h3>Cross-encoder wins everywhere; edges hurt naive GAT</h3>
+      <p>Switch datasets to inspect full dev results. <code>all_gold@5</code> asks whether all gold passages land in the top 5; <code>all_gold@G</code> demands an exact top-<code>G</code> ranking with zero distractors.</p>
+      <p><strong>Why GNN (no edges) beats Cosine on HotpotQA &amp; 2Wiki but not MuSiQue:</strong> 59% (HotpotQA) and 68% (2Wiki) of dev gold passages also appear as gold in train, letting raw passage vectors memorize training passage distributions. MuSiQue has <strong>0%</strong> train–dev gold overlap (and a grouped 0%-overlap val split), making it the cleanest test of generalization.</p>
     </div>
     <div class="plain">
+      <div class="controls" style="margin-bottom:.75rem">
+        <div class="seg" role="group" aria-label="RQ1 dataset">
+          <button type="button" data-rq1-ds="musique" aria-pressed="true">MuSiQue (2,417)</button>
+          <button type="button" data-rq1-ds="hotpotqa" aria-pressed="false">HotpotQA (7,384)</button>
+          <button type="button" data-rq1-ds="2wiki" aria-pressed="false">2Wiki (12,576)</button>
+        </div>
+      </div>
       <div class="tbl"><table id="metrics-table"></table></div>
       <p class="cap" id="metrics-cap"></p>
     </div>
@@ -642,14 +658,20 @@ td.lane { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.07em; t
 
   <div class="exhibit">
     <div class="note">
-      <div class="eyebrow">RQ2</div>
-      <h3>Does it matter whether gold passages are linked?</h3>
-      <p>Sort every dev question by how its gold passages sit in the graph, then compare the rerankers inside each group.</p>
-      <p>One workable definition, used here: look only at edges that join two gold passages. All gold in one piece is <strong>connected</strong>, none joined is <strong>disconnected</strong>, anything between is <strong>partial</strong>.</p>
-      <p>If graph rerankers work the way we think, their advantage should be largest on the left and vanish on the right.</p>
+      <div class="eyebrow">RQ2 · Connectivity Across Datasets</div>
+      <h3>Edges help linked MuSiQue chains, collapse when unlinked</h3>
+      <p>Every dev question is grouped by whether its gold passages form one connected component via gold-to-gold edges (<strong>all linked</strong>), have some gold edges (<strong>some linked</strong>), or share no gold edge (<strong>none linked</strong>).</p>
+      <p>On MuSiQue, edges <strong>help when all gold passages are linked</strong> (<code>52.1%</code> vs <code>48.7%</code>; 4-hop: <code>33.3%</code> vs <code>19.2%</code>), but collapse when unlinked (<code>16.0%</code> vs <code>39.6%</code>). On 10-passage HotpotQA/2Wiki graphs, <code>k=3</code> bidirectional edges connect ~half the graph and oversmooth everywhere.</p>
     </div>
     <figure class="fig">
-      <div class="minis" id="conn-examples"></div>
+      <div class="controls">
+        <div class="seg" role="group" aria-label="RQ2 dataset">
+          <button type="button" data-rq2-ds="musique" aria-pressed="true">MuSiQue</button>
+          <button type="button" data-rq2-ds="hotpotqa" aria-pressed="false">HotpotQA</button>
+          <button type="button" data-rq2-ds="2wiki" aria-pressed="false">2Wiki</button>
+        </div>
+      </div>
+      <div id="conn-edge-bar"></div>
       <div id="conn-chart"></div>
       <div class="legend" id="conn-legend"></div>
       <figcaption id="conn-cap"></figcaption>
@@ -658,11 +680,38 @@ td.lane { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.07em; t
 
   <div class="exhibit">
     <div class="note">
-      <div class="eyebrow">RQ3</div>
-      <h3>How fragile is the graph?</h3>
-      <p>Corrupt the worked example's graph and watch the two graph rerankers respond. The cross-encoder never sees the graph, so its ranking cannot move.</p>
-      <p><strong>Delete</strong> removes a share of the edges at random. <strong>Insert</strong> adds that many random edges between unlinked passages.</p>
-      <p>The models are not retrained. This tests what happens when the graph at test time is worse than the graph the model learned on.</p>
+      <div class="eyebrow">RQ2 · Luke's Causal Tests (MuSiQue)</div>
+      <h3>Direct gold edges help GNN causally; sparser graphs beat k=3</h3>
+      <p><strong>Left (paired gold-edge deletion, n = 941):</strong> On 2-hop questions with a direct gold–gold edge, deleting that single gold edge drops GNN rank by <strong>+2.34 positions</strong> [95% CI: +2.13, +2.55] relative to deleting a distractor edge (<code>all_gold@5</code> falls <code>58.3% → 39.3%</code> vs rising to <code>62.6%</code>). On Hybrid, deleting either edge helps.</p>
+      <p><strong>Right (inference density sweep, k = 1..5):</strong> Holding the <code>k=3</code>-trained weights fixed, both models improve monotonically as graphs get sparser — GNN reaches <strong>40.4%</strong> at <code>k=1</code> (above Cosine's <code>39.5%</code>), and Hybrid rises to <strong>53.0%</strong>.</p>
+    </div>
+    <figure class="fig">
+      <div id="rq2-causal-chart"></div>
+      <figcaption>Luke's MuSiQue RQ2 notebook (<code>musique-full-v2</code>, commit <code>67f0d73</code>). Left: 5,000-sample question bootstrap; target passage chosen by GNN clean rank. Right: all 2,417 dev questions evaluated at each <code>k</code> with fixed weights.</figcaption>
+    </figure>
+  </div>
+
+  <div class="exhibit">
+    <div class="note">
+      <div class="eyebrow">RQ3 · Luke's Edge-Noise &amp; Edge-Removal Results (MuSiQue)</div>
+      <h3>Adding edges hurts both; removing all edges recovers 91% of Hybrid's gap</h3>
+      <p><strong>Top (10%–50% random edits, 5 seeds, n = 2,417):</strong> Inserting random edges degrades both GNN (<code>−4.6 pp</code>) and Hybrid (<code>−3.9 pp</code>). Deleting edges splits them: GNN slips slightly (<code>−1.4 pp</code>, losing useful bridges), while Hybrid <strong>gains +4.9 pp</strong> (shedding distractor noise).</p>
+      <p><strong>Bottom (0-edge diagnostic):</strong> Deleting 100% of passage-to-passage edges from the exact same <code>k=3</code>-trained Hybrid checkpoint jumps <code>all_gold@5</code> from <strong>47.8% → 64.6%</strong> (505 gained, 98 lost), closing <strong>91.3%</strong> of its gap to Cross-Encoder (<strong>66.2%</strong>). Message passing over noisy edges — not ignoring CE — caused the collapse.</p>
+    </div>
+    <figure class="fig">
+      <div id="noise-chart"></div>
+      <div class="legend" id="noise-legend"></div>
+      <div id="hybrid-gap-chart" style="margin-top:1rem"></div>
+      <figcaption id="noise-cap"></figcaption>
+    </figure>
+  </div>
+
+  <div class="exhibit">
+    <div class="note">
+      <div class="eyebrow">RQ3 · Interactive Sandbox</div>
+      <h3>Try corrupting one question's graph live</h3>
+      <p>Corrupt the selected worked example's graph in your browser to see how individual passage rankings react to edge deletion or insertion.</p>
+      <p>The cross-encoder never sees the graph, so its ranking cannot move.</p>
     </div>
     <figure class="fig">
       <div class="controls">
@@ -675,36 +724,23 @@ td.lane { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.07em; t
         <div class="minis" id="g-noise-lists" style="grid-template-columns:minmax(0,1fr)"></div>
       </div>
       <div class="legend"><span><span class="ln" style="border-color:var(--noise);border-top-style:dashed"></span> deleted edge</span><span><span class="ln" style="border-color:var(--noise)"></span> inserted edge</span><span><span class="chip gold" style="width:1.1rem;height:1.1rem"></span> gold</span></div>
-      <figcaption>Both graph rerankers are run in your browser on the corrupted graph, using the trained weights from the small local run.</figcaption>
+      <figcaption>Interactive toy sandbox: runs the small-run in-browser GAT weights on the selected MuSiQue example. Full-run aggregate curves are shown above.</figcaption>
     </figure>
   </div>
 
   <div class="exhibit">
     <div class="note">
-      <h3>The same test over every dev question</h3>
-      <p>Repeat the corruption on all dev questions, at each noise level, and track all_gold@5.</p>
-      <p>The cross-encoder and cosine lines are flat by construction. The question is how far the graph rerankers fall, and whether the hybrid's extra signal cushions it.</p>
-    </div>
-    <figure class="fig">
-      <div id="noise-chart"></div>
-      <div class="legend" id="noise-legend"></div>
-      <figcaption id="noise-cap"></figcaption>
-    </figure>
-  </div>
-
-  <div class="exhibit">
-    <div class="note">
-      <h3>Still to decide</h3>
-      <p>Open choices that change what the final figures mean.</p>
+      <h3>Caveats for Poster Q&amp;A &amp; Next Steps (Dec 15 Report)</h3>
+      <p>Honest limitations to state up front on the poster, plus what we can build in the two weeks before the final report.</p>
     </div>
     <div class="plain"><div class="tbl"><table>
-      <thead><tr><th>Choice</th><th>Options</th></tr></thead>
+      <thead><tr><th>Item</th><th>Status / Takeaway</th></tr></thead>
       <tbody>
-        <tr><td>Connectivity definition (RQ2)</td><td>Gold-to-gold edges only, as here, or also count gold passages joined through a distractor.</td></tr>
-        <tr><td>Noise at train time (RQ3)</td><td>Corrupt only the test graph, as here, or also retrain on corrupted graphs.</td></tr>
-        <tr><td>Hybrid's training scores</td><td>The cross-encoder scores the same questions it was trained on, so its scores look better in training than on dev. Scoring train out-of-fold would fix this.</td></tr>
-        <tr><td>Attention layer type</td><td>With the current layer, two passages that share the same neighbourhood get exactly the same score, so the GNN cannot rank inside a tight cluster. A skip connection or the GATv2 layer would let each passage keep its own signal.</td></tr>
-        <tr><td>Answer generation</td><td>Which frozen model, how many questions, and whether to cover all three datasets or one.</td></tr>
+        <tr><td><strong>Hybrid in-sample CE leak</strong> (Known Issue #1)</td><td>The frozen CE scored its own training questions (99.1% train vs 66.2% dev <code>all_gold@5</code>) before feeding Hybrid. Disclose on poster; fix via out-of-fold CE cross-fitting for the Dec 15 report.</td></tr>
+        <tr><td><strong>Unweighted edges &amp; no skip path</strong></td><td><code>GATConv</code> ignores passage-to-passage cosines, produces exact ties on identical neighborhoods (39% of MuSiQue dev), and averages away a node's own signal. Candidate fixes for the report: residual skip connection + edge cosine weights / entity-link graphs.</td></tr>
+        <tr><td><strong>Dataset gold-passage reuse</strong></td><td>HotpotQA (59%) and 2Wiki (68%) share gold passages between train and dev, inflating learned models relative to MuSiQue (0% overlap). MuSiQue's val leak was fixed via grouped splitting (v2).</td></tr>
+        <tr><td><strong>Single seed &amp; 1 CE epoch</strong></td><td>All full-run numbers are 1 seed (CE already hits 98.6% / 99.5% on HotpotQA / 2Wiki after 1 epoch).</td></tr>
+        <tr><td><strong>Answer generation (EM/F1)</strong></td><td>Not yet built; likely deferred to the Dec 15 report unless Justin ships generation code before Monday's freeze.</td></tr>
       </tbody>
     </table></div></div>
   </div>
@@ -713,43 +749,41 @@ td.lane { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.07em; t
 <!-- ============================ WORK PLAN ============================ -->
 <section class="view" id="v-plan" hidden>
   <div class="lede">
-    <h2>Who does what, and when, from here to the poster and the report</h2>
-    <p>A proposed plan as of Saturday 28 November, built from the group chat: Andrew trains on his laptop, MuSiQue first, and everyone else works from those results. Nobody has signed off on it yet.</p>
+    <h2>Who does what, and when — as of Sunday 29 November</h2>
+    <p><strong>Poster due Wednesday 2 December, 10am.</strong> <strong>Final report due Tuesday 15 December.</strong> All three full training runs, MuSiQue RQ2/RQ3 notebooks, and the Canva poster layout/methods panels are complete.</p>
   </div>
 
   <div class="exhibit">
     <div class="note">
-      <h3>The calendar</h3>
-      <p>Everything hangs on the MuSiQue results reaching the shared Drive on Saturday evening. Until then Luke, Bao and Justin work on things that do not need them.</p>
-      <p>The other two datasets train overnight and join on Sunday. If they slip, the poster goes out on MuSiQue alone.</p>
-      <p>Results freeze at noon on Monday, leaving a day and a half for the poster.</p>
+      <h3>Where we stand</h3>
+      <p><strong>Done:</strong> All merges, run script, MuSiQue v2 (val leak fixed), HotpotQA &amp; 2Wiki full runs uploaded to Drive, RQ2 &amp; RQ3 on MuSiQue (Luke), and poster layout/intro/methods (Bao).</p>
+      <p><strong>Next (Sun evening → Mon):</strong> Luke drops RQ2/RQ3 visuals &amp; interpretation into Canva (and optionally reruns on HotpotQA/2Wiki), Bao + team fill RQ1 results &amp; discussion panels, decide with Justin on answer generation.</p>
+      <p><strong>Tue 1 → Wed 2 10am:</strong> Everyone reviews, polishes, exports, and submits the poster. Two weeks after for the Dec 15 report.</p>
     </div>
     <div class="plain"><div class="tbl"><table>
       <thead><tr><th>When</th><th>Andrew</th><th>Luke</th><th>Bao</th><th>Justin</th></tr></thead>
       <tbody>
-        <tr><td><strong>Sat 28</strong><br>afternoon</td><td>Merge Bao's branch and the fixes. Write the run script. Start the MuSiQue run. <span class="mono">I1 I2 I3 M1 M2</span></td><td>Write the RQ2 and RQ3 code against the small-run scores. <span class="mono">Q1 Q2</span></td><td>Poster layout, intro, method and data panels. <span class="mono">P1</span></td><td>Pick the answer model and sample size. Write the generation and scoring code. <span class="mono">G1 G2</span></td></tr>
-        <tr><td><strong>Sat 28</strong><br>evening</td><td>MuSiQue table and scores on Drive. Start HotpotQA and 2Wiki overnight. <span class="mono">M3 M4 O1 O2</span></td><td>Run RQ2 and RQ3 on MuSiQue. <span class="mono">Q3 Q4</span></td><td>Poster, continued.</td><td>Pick the qualitative cases. <span class="mono">C1</span></td></tr>
-        <tr><td><strong>Sun 29</strong></td><td>Tables for the other two datasets. Run answer generation. Optional method-fix runs. <span class="mono">O3 G3 X1</span></td><td>Rerun both analyses on the other two datasets. Final figures. <span class="mono">Q5</span></td><td>Results panels from MuSiQue. <span class="mono">P2</span></td><td>Answer metrics table. Start the report's method and data sections. <span class="mono">G4 W1</span></td></tr>
-        <tr><td><strong>Mon 30</strong></td><td colspan="4">Results freeze at noon. Reruns only if something is wrong. Bao adds the other datasets to the poster <span class="mono">P3</span>. Everyone reads the poster once.</td></tr>
-        <tr><td><strong>Tue 1</strong></td><td colspan="4">Review, fix, export by the evening. <span class="mono">P4</span></td></tr>
+        <tr><td><strong>Sat 28</strong><br><span class="pill done">done</span></td><td>Merges, run script, MuSiQue v1 &amp; v2 (fixed val leak), uploaded to Drive. <span class="mono">I1–I3 M1–M4</span></td><td>RQ2 &amp; RQ3 code and full MuSiQue notebooks + poster figures on Drive. <span class="mono">Q1–Q4</span></td><td>Poster layout, intro, background, methods &amp; diagrams on Canva. <span class="mono">P1</span></td><td>Pending status check on answer gen / cases.</td></tr>
+        <tr><td><strong>Sun 29</strong><br><span class="pill done">runs done</span></td><td>HotpotQA &amp; 2Wiki finished, RQ2 tables, analysis figures, PR #5, Drive upload. <span class="mono">O1–O3</span></td><td>Add RQ2/RQ3 visuals &amp; writeup to Canva; optional HotpotQA/2Wiki rerun. <span class="mono">Q5</span></td><td>Add RQ1 results &amp; discussion to Canva. <span class="mono">P2</span></td><td>Confirm whether EM/F1 stays for poster or moves to Dec 15 report. <span class="mono">G1 G2 C1</span></td></tr>
+        <tr><td><strong>Mon 30</strong></td><td colspan="4">Results freeze at noon. Add HotpotQA/2Wiki panels to poster <span class="mono">P3</span>. Everyone reviews the full Canva poster.</td></tr>
+        <tr><td><strong>Tue 1</strong></td><td colspan="4">Final review, polish, export PDF by evening. <span class="mono">P4</span></td></tr>
         <tr><td><strong>Wed 2</strong><br>10am</td><td colspan="4"><strong>Poster due.</strong></td></tr>
-        <tr><td><strong>After</strong></td><td colspan="4">Report: results, discussion, edit, submit <span class="mono">W2 W3</span>. The report deadline is not written down anywhere in the repo or the chat.</td></tr>
+        <tr><td><strong>By Tue 15 Dec</strong></td><td colspan="4"><strong>Final report due:</strong> method, data, related work, results, discussion, and any follow-up fixes (out-of-fold hybrid, skip/edge-weight ablations, answer EM/F1). <span class="mono">W1 W2 W3</span></td></tr>
       </tbody>
     </table></div></div>
   </div>
 
   <div class="exhibit">
     <div class="note">
-      <h3>The schedule, computed</h3>
-      <p>Each bar starts as early as its dependencies allow. <strong>Solid bars are the critical path</strong> to the poster. A dotted tail is slack.</p>
-      <p>Hours are back-to-back working and computing time on one laptop. They ignore sleep, so read them as a minimum.</p>
-      <p>Machine times are extrapolated from the small MuSiQue run on this laptop. Answer generation is a guess; no model has been timed.</p>
+      <h3>Remaining schedule, computed</h3>
+      <p>Completed items (<span class="mono">I1–I3, M1–M4, O1–O3, Q1–Q4, P1</span>) are marked <strong>✓ done</strong> and take 0 remaining hours. <strong>Solid bars are the critical path</strong> to the poster; dotted tails show slack.</p>
+      <p>Uncheck "Answer generation in scope" to see the poster-only timeline if EM/F1 moves to the Dec 15 report.</p>
     </div>
     <figure class="fig">
       <div class="controls">
         <label for="plan-all"><input type="checkbox" id="plan-all" checked> HotpotQA and 2Wiki on the poster</label>
-        <label for="plan-gen"><input type="checkbox" id="plan-gen" checked> Answer generation in scope</label>
-        <label for="plan-fix"><input type="checkbox" id="plan-fix"> Method-fix runs before the poster</label>
+        <label for="plan-gen"><input type="checkbox" id="plan-gen"> Answer generation before poster</label>
+        <label for="plan-fix"><input type="checkbox" id="plan-fix"> Method-fix runs before poster</label>
       </div>
       <div class="readout" id="plan-readout"></div>
       <div class="scroll-x" id="plan-gantt"></div>
@@ -761,43 +795,39 @@ td.lane { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.07em; t
   <div class="exhibit">
     <div class="note">
       <h3>Every item, by person</h3>
-      <p><strong>Hands-on</strong> is a person's time: prompting, reviewing, launching, checking. <strong>Machine</strong> is unattended compute.</p>
-      <p>The code is assumed to be written by an LLM, so hands-on time is mostly review and checking.</p>
+      <p><strong>Hands-on</strong> is a person's time; <strong>Machine</strong> is unattended compute. Completed items are struck/faded out.</p>
     </div>
     <div class="plain"><div class="tbl"><table id="plan-table"></table></div></div>
   </div>
 
   <div class="exhibit">
     <div class="note">
-      <h3>The first run</h3>
-      <p>Full MuSiQue with Bao's code exactly as merged, so the team gets the numbers it is expecting. Anything experimental runs afterwards as a separate, labelled run.</p>
+      <h3>Completed full runs (on Drive)</h3>
+      <p>All three datasets ran end-to-end on the M4 Pro laptop using <code>scripts/run_full.py</code>.</p>
     </div>
     <div class="plain"><div class="tbl"><table>
-      <thead><tr><th>Stage</th><th>Settings</th><th class="num">Machine</th></tr></thead>
+      <thead><tr><th>Dataset</th><th>Folder on Drive</th><th>Splits (train / val / dev)</th><th class="num">Wall time</th><th class="num">CE all_gold@5</th></tr></thead>
       <tbody>
-        <tr><td>Data</td><td>All of MuSiQue-Ans, cleaned. About 17,900 train, 2,000 validation, 2,400 dev questions, 20 passages each.</td><td class="num">minutes</td></tr>
-        <tr><td>Embeddings</td><td>BGE-base, about 447,000 passages</td><td class="num">0.6 h</td></tr>
-        <tr><td>Baselines</td><td>Random, cosine, cross-encoder before fine-tuning</td><td class="num">0.1 h</td></tr>
-        <tr><td>Cross-encoder</td><td>MiniLM-L6, 1 epoch, 16 pairs per batch, learning rate 2e-5. Then score train, validation and dev.</td><td class="num">1.1 h</td></tr>
-        <tr><td>GNN, GNN with no edges, hybrid</td><td>k = 3, 4 heads of 64, 30 epochs with the best picked on validation</td><td class="num">0.1 h</td></tr>
-        <tr><td>Output</td><td>Checkpoints, dev scores for every reranker, one results table. Copied to the shared Drive.</td><td class="num"></td></tr>
+        <tr><td><strong>MuSiQue-Ans</strong></td><td class="mono">runs/musique-full-v2</td><td>18,012 / 1,926 / 2,417 (grouped val, 0% overlap)</td><td class="num">1.3 h*</td><td class="num">66.2%</td></tr>
+        <tr><td><strong>HotpotQA</strong></td><td class="mono">runs/hotpotqa-full-v1</td><td>81,166 / 9,019 / 7,384 (random val, 59% overlap)</td><td class="num">5.1 h</td><td class="num">98.6%</td></tr>
+        <tr><td><strong>2WikiMultiHopQA</strong></td><td class="mono">runs/2wiki-full-v1</td><td>150,708 / 16,746 / 12,576 (random val, 66% overlap)</td><td class="num">8.5 h</td><td class="num">99.5%</td></tr>
       </tbody>
     </table></div>
-    <p class="cap">About 2 hours on the M4 Pro laptop, peak memory around 2 GB. The only change from Bao's notebook defaults is 30 GNN epochs in place of 5, which costs seconds.</p></div>
+    <p class="cap">*MuSiQue v2 reused BGE embeddings from v1 (original end-to-end was 1.9 h). Each folder includes dev scores for all 7 rerankers, checkpoints, embeddings, and <code>results/connectivity.md</code>.</p></div>
   </div>
 
   <div class="exhibit">
     <div class="note">
-      <h3>Decisions the group still owes</h3>
-      <p>The first three are the controls on the schedule above.</p>
+      <h3>Decisions &amp; status</h3>
+      <p>Current team posture heading into Monday's poster freeze.</p>
     </div>
     <div class="plain"><div class="tbl"><table>
-      <thead><tr><th>Decision</th><th>Proposed</th><th>Why</th></tr></thead>
+      <thead><tr><th>Decision</th><th>Status</th><th>Note</th></tr></thead>
       <tbody>
-        <tr><td>All three datasets on the poster?</td><td>Yes, if the overnight run finishes</td><td>The chat settled on one dataset because of compute. The laptop removes that limit: the other two cost about 10 unattended hours.</td></tr>
-        <tr><td>Keep answer generation?</td><td>Yes, on 500 MuSiQue questions</td><td>It is in the proposal and nobody has mentioned it since. A sample is about an hour of machine time.</td></tr>
-        <tr><td>Method-fix runs before the poster?</td><td>After the first run, as extra rows</td><td>The GNN gives tied scores and the hybrid trains on leaked cross-encoder scores. Fixed versions are cheap to add next to the original numbers.</td></tr>
-        <tr><td>Who owns the report, and when is it due?</td><td>Justin drafts, everyone edits</td><td>Nobody has claimed it and no deadline is recorded.</td></tr>
+        <tr><td>All three datasets on the poster?</td><td><strong>Yes</strong></td><td>All three full runs are complete and uploaded to Drive.</td></tr>
+        <tr><td>Stick with current models for Wed Dec 2 poster?</td><td><strong>Yes</strong></td><td>Avoids thrashing before Wednesday; architectural fixes move to the Dec 15 report.</td></tr>
+        <tr><td>Keep answer generation (EM/F1) on the poster?</td><td><strong>Open (Justin)</strong></td><td>Can be moved to the Dec 15 report if not ready by Monday noon.</td></tr>
+        <tr><td>Report deadline &amp; ownership</td><td><strong>Due Tue 15 Dec</strong></td><td>Two full weeks after the poster; Justin drafts method/data/related work, everyone writes results &amp; edits.</td></tr>
       </tbody>
     </table></div></div>
   </div>
