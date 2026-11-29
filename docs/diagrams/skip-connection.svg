@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="424" viewBox="0 0 880 424" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#1f2328">
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#59636e"/></marker>
+<marker id="arrow-skip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0969da"/></marker>
+</defs>
+<rect width="880" height="424" fill="#ffffff"/>
+
+<!-- today -->
+<rect x="0" y="8" width="880" height="22" fill="#f6f8fa"/>
+<text x="16" y="23" font-size="10.5" font-weight="700" fill="#59636e" letter-spacing="0.06em">TODAY · OWN EVIDENCE REACHES THE SCORE ONLY THROUGH THE NEIGHBOUR AVERAGE</text>
+
+<rect x="16" y="52" width="180" height="44" rx="4" fill="#ffffff" stroke="#1f2328"/>
+<text x="106" y="71" text-anchor="middle" font-weight="700">this passage</text>
+<text x="106" y="87" text-anchor="middle" font-size="11" fill="#59636e">question cosine + raw vector</text>
+
+<rect x="236" y="52" width="170" height="44" rx="4" fill="#ffffff" stroke="#1f2328"/>
+<text x="321" y="71" text-anchor="middle" font-weight="700">GAT layer 1</text>
+<text x="321" y="87" text-anchor="middle" font-size="11" fill="#59636e">average self + neighbours</text>
+
+<rect x="446" y="52" width="170" height="44" rx="4" fill="#ffffff" stroke="#1f2328"/>
+<text x="531" y="71" text-anchor="middle" font-weight="700">GAT layer 2</text>
+<text x="531" y="87" text-anchor="middle" font-size="11" fill="#59636e">average self + neighbours</text>
+
+<rect x="726" y="52" width="138" height="44" rx="4" fill="#1f2328"/>
+<text x="795" y="79" text-anchor="middle" font-weight="700" fill="#ffffff">score</text>
+
+<line x1="196" y1="74" x2="234" y2="74" stroke="#59636e" stroke-width="1.5" marker-end="url(#arrow)"/>
+<line x1="406" y1="74" x2="444" y2="74" stroke="#59636e" stroke-width="1.5" marker-end="url(#arrow)"/>
+<line x1="616" y1="74" x2="724" y2="74" stroke="#59636e" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+<rect x="236" y="132" width="380" height="34" rx="4" fill="#f6f8fa" stroke="#afb8c1"/>
+<text x="426" y="153" text-anchor="middle" font-size="11" fill="#59636e">neighbours · around a gold passage, 4 in 5 are distractors</text>
+<line x1="321" y1="132" x2="321" y2="98" stroke="#59636e" stroke-width="1.5" marker-end="url(#arrow)"/>
+<line x1="531" y1="132" x2="531" y2="98" stroke="#59636e" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+<!-- with a skip connection -->
+<rect x="0" y="200" width="880" height="22" fill="#f6f8fa"/>
+<text x="16" y="215" font-size="10.5" font-weight="700" fill="#59636e" letter-spacing="0.06em">WITH A SKIP CONNECTION · SCORE = OWN SCORE + CORRECTION FROM THE GRAPH</text>
+
+<path d="M106,276 V248 H681 V277" fill="none" stroke="#0969da" stroke-width="2" marker-end="url(#arrow-skip)"/>
+<text x="394" y="241" text-anchor="middle" font-size="11" font-weight="700" fill="#0969da">own score, untouched: question cosine (GNN) or cross-encoder score (hybrid)</text>
+
+<rect x="16" y="276" width="180" height="44" rx="4" fill="#ffffff" stroke="#1f2328"/>
+<text x="106" y="295" text-anchor="middle" font-weight="700">this passage</text>
+<text x="106" y="311" text-anchor="middle" font-size="11" fill="#59636e">same inputs as today</text>
+
+<rect x="236" y="276" width="170" height="44" rx="4" fill="#ffffff" stroke="#1f2328"/>
+<text x="321" y="295" text-anchor="middle" font-weight="700">GAT layer 1</text>
+<text x="321" y="311" text-anchor="middle" font-size="11" fill="#59636e">average self + neighbours</text>
+
+<rect x="446" y="276" width="170" height="44" rx="4" fill="#ffffff" stroke="#1f2328"/>
+<text x="531" y="295" text-anchor="middle" font-weight="700">GAT layer 2</text>
+<text x="531" y="311" text-anchor="middle" font-size="11" fill="#59636e">average self + neighbours</text>
+
+<circle cx="681" cy="298" r="12" fill="#ffffff" stroke="#1f2328" stroke-width="1.5"/>
+<text x="681" y="303" text-anchor="middle" font-size="15" font-weight="700">+</text>
+
+<rect x="726" y="276" width="138" height="44" rx="4" fill="#1f2328"/>
+<text x="795" y="303" text-anchor="middle" font-weight="700" fill="#ffffff">score</text>
+
+<line x1="196" y1="298" x2="234" y2="298" stroke="#59636e" stroke-width="1.5" marker-end="url(#arrow)"/>
+<line x1="406" y1="298" x2="444" y2="298" stroke="#59636e" stroke-width="1.5" marker-end="url(#arrow)"/>
+<line x1="616" y1="298" x2="667" y2="298" stroke="#59636e" stroke-width="1.5" marker-end="url(#arrow)"/>
+<line x1="693" y1="298" x2="724" y2="298" stroke="#59636e" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="643" y="316" text-anchor="middle" font-size="11" fill="#59636e">correction</text>
+
+<rect x="236" y="356" width="380" height="34" rx="4" fill="#f6f8fa" stroke="#afb8c1"/>
+<text x="426" y="377" text-anchor="middle" font-size="11" fill="#59636e">neighbours</text>
+<line x1="321" y1="356" x2="321" y2="322" stroke="#59636e" stroke-width="1.5" marker-end="url(#arrow)"/>
+<line x1="531" y1="356" x2="531" y2="322" stroke="#59636e" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+<text x="16" y="412" font-size="11" fill="#59636e">If the neighbours are no help, the correction can go to zero and the score falls back to cosine (GNN) or the cross-encoder (hybrid).</text>
+</svg>
