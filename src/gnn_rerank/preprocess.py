@@ -41,7 +41,7 @@ from . import data
 
 # Bump this whenever data.py or this module changes what a prepared row contains:
 # prepare() rebuilds any Drive cache written by a different version.
-VERSION = 3
+VERSION = 4
 
 _WS = re.compile(r"\s+")
 LONG_WORDS = 300  # roughly 400+ tokens: at risk of truncation by 512-token encoders
@@ -167,8 +167,14 @@ def prepare(
     splits, report = {}, dict(settings)
     for split, ds in raw.items():
         splits[split], report[split] = clean(ds, min_gold=min_gold, shuffle=shuffle, seed=seed)
-    ds = data.split_train_val(DatasetDict(splits), seed=seed)
+    grouped = name in data.GROUPED_VAL
+    ds = data.split_train_val(DatasetDict(splits), seed=seed, grouped=grouped)
     report["sizes"] = {split: len(d) for split, d in ds.items()}
+    report["val_split"] = "grouped by shared gold passages" if grouped else "random"
+    # val is only a stand-in for dev if these two numbers are close
+    report["gold_passages_also_gold_in_train"] = {
+        split: round(data.gold_overlap(ds["train"], ds[split]), 4) for split in ("val", "dev")
+    }
 
     if out_dir is not None:
         out_dir.mkdir(parents=True, exist_ok=True)

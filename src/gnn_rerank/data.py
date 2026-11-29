@@ -17,7 +17,10 @@ row normalized to one shared schema::
 
 ``doc_id`` is ``"<question_id>_<i>"``, unique across the whole dataset.
 The official test sets are unlabeled, so ``dev`` serves as our test set and
-``split_train_val`` carves a validation set out of ``train``.
+``split_train_val`` carves a validation set out of ``train``. The validation set
+has to relate to train the way dev does. MuSiQue reuses gold passages across its
+training questions but shares none between train and dev, so its validation set
+holds out whole groups of questions that share a gold passage (``GROUPED_VAL``).
 
 Pass ``limit=N`` to any loader to stream only the first N questions per split
 instead of downloading the full dataset (for smoke tests and debugging).
@@ -27,7 +30,9 @@ None of these datasets are gated: no Hugging Face token is needed.
 
 from __future__ import annotations
 
+import random
 import re
+from collections import Counter, defaultdict
 from collections.abc import Callable
 
 from datasets import Dataset, DatasetDict, load_dataset
@@ -142,7 +147,92 @@ def load(name: str, limit: int | None = None) -> DatasetDict:
     return LOADERS[name](limit=limit)
 
 
-def split_train_val(ds: DatasetDict, val_fraction: float = 0.1, seed: int = 682) -> DatasetDict:
-    """Split ``train`` into ``train``/``val``; ``dev`` is kept as the test set."""
-    parts = ds["train"].train_test_split(test_size=val_fraction, seed=seed)
-    return DatasetDict({"train": parts["train"], "val": parts["test"], "dev": ds["dev"]})
+# Datasets whose dev set shares no gold passages with train. Measured on the
+# full data, 28 Nov 2026: the share of gold passages that are also gold for some
+# training question is 0% in MuSiQue dev, 59% in HotpotQA dev, 68% in 2Wiki dev.
+# A random 10% of train gives 82%, 59% and 66%: right for the last two, a leak
+# for MuSiQue, where it rewards a model for memorising which passages are gold.
+GROUPED_VAL = frozenset({"musique"})
+
+
+def gold_keys(ds: Dataset) -> list[list[tuple[str, str]]]:
+    """Per question, the (title, text) of each gold passage: what "the same passage" means here."""
+    return [
+        [(p["title"], p["text"]) for p in passages if p["doc_id"] in set(gold)]
+        for passages, gold in zip(ds["passages"], ds["gold_support_ids"])
+    ]
+
+
+def gold_overlap(train: Dataset, other: Dataset) -> float:
+    """Share of ``other``'s gold passages that are also gold for some question in ``train``."""
+    seen = {key for keys in gold_keys(train) for key in keys}
+    theirs = [key for keys in gold_keys(other) for key in keys]
+    return sum(key in seen for key in theirs) / len(theirs) if theirs else 0.0
+
+
+def gold_groups(ds: Dataset) -> list[int]:
+    """A group id per question; questions that share a gold passage, directly or through a chain, share an id."""
+    keys = gold_keys(ds)
+    parent = list(range(len(keys)))
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    first: dict[tuple[str, str], int] = {}
+    for i, question in enumerate(keys):
+        for key in question:
+            if key in first:
+                parent[find(i)] = find(first[key])
+            else:
+                first[key] = i
+    return [find(i) for i in range(len(keys))]
+
+
+def split_train_val(
+    ds: DatasetDict, val_fraction: float = 0.1, seed: int = 682, grouped: bool | None = None
+) -> DatasetDict:
+    """Split ``train`` into ``train``/``val``; ``dev`` is kept as the test set.
+
+    ``grouped=True`` keeps every group of questions that share a gold passage on
+    one side, so no gold passage of ``val`` is gold anywhere in ``train``, and
+    gives ``val`` the same mix of hop counts as ``train``. The default follows
+    ``GROUPED_VAL``, read from the rows' ``dataset`` column.
+    """
+    train = ds["train"]
+    if grouped is None:
+        grouped = "dataset" in train.column_names and len(train) > 0 and train[0]["dataset"] in GROUPED_VAL
+    if not grouped:
+        parts = train.train_test_split(test_size=val_fraction, seed=seed)
+        return DatasetDict({"train": parts["train"], "val": parts["test"], "dev": ds["dev"]})
+
+    members: dict[int, list[int]] = defaultdict(list)
+    for i, group in enumerate(gold_groups(train)):
+        members[group].append(i)
+    # Questions with more hops have more gold passages and so sit in larger groups.
+    # Filling a quota per hop count keeps val's mix of hops the same as train's.
+    hops = train["hops"] if "hops" in train.column_names else [0] * len(train)
+    target = max(1, round(len(train) * val_fraction))
+    quota = {h: round(target * n / len(train)) for h, n in Counter(hops).items()}
+    rng = random.Random(seed)
+    order = sorted(members)
+    rng.shuffle(order)
+    val: list[int] = []
+    for group in order:  # whole groups, in random order, skipping any that would overfill a quota
+        need = Counter(hops[i] for i in members[group])
+        if all(n <= quota[h] for h, n in need.items()):
+            val.extend(members[group])
+            for h, n in need.items():
+                quota[h] -= n
+    if not val:
+        raise ValueError(
+            f"no group of questions sharing gold passages fits a validation set of {target}; "
+            "raise val_fraction or load more questions"
+        )
+    held_out = set(val)
+    rest = [i for i in range(len(train)) if i not in held_out]
+    rng.shuffle(rest)
+    rng.shuffle(val)
+    return DatasetDict({"train": train.select(rest), "val": train.select(val), "dev": ds["dev"]})

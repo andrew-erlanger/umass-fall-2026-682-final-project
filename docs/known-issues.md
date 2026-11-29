@@ -10,6 +10,7 @@ Evidence comes from a small local run: 1,350 MuSiQue training questions, 300 dev
 | 1 | **Hybrid trains on leaked scores.** The cross-encoder scores the same questions it was trained on, so its scores are better in training than on dev. | `hybrid_scores.cached_scores`, `hybrid.ipynb` | Small run: hybrid all_gold@5 51.0%, cross-encoder alone 61.7% | Score train out-of-fold: train a second cross-encoder on the other half |
 | 2 | **Tied GNN scores.** Passages with the same set of neighbours get exactly the same score. `GATConv` attention depends only on the sending node, so a node's own features do not set it apart. | `gnn.PassageGAT` | 6 of 6 same-neighbourhood pairs tied in 7 dev questions. Small run: GNN 31.3%, cosine 36.3%, GNN with no edges 34.3% | Skip connection, or `GATv2Conv`, or pass edge weights |
 | 3 | **Edges carry no weight.** Passage-to-passage cosine picks the edges and is then discarded. | `graph.build_graph` | By reading the code | Pass cosine as `edge_attr` |
+| 4 | **The GNN can learn which passages tend to be gold.** Each node gets its raw passage vector, and MuSiQue reuses each gold passage about 3.3 times in train. The question enters only through one cosine. | `gnn.PassageGAT` inputs | First full MuSiQue run, 30 epochs, selected on the leaked val: GNN with no edges 94.1% on val, 27.1% on dev; cosine 39.5% on dev | Select on the clean val (below); then compare with a GNN that gets only cosines |
 
 ## Affects running
 
@@ -26,6 +27,7 @@ Evidence comes from a small local run: 1,350 MuSiQue training questions, 300 dev
 |---|---|
 | `cross_encoder.ipynb` pointed at `justin/dev`, which has no `cross_encoder.py`; the other two pointed at a deleted branch | All notebooks point at `master` |
 | Notebooks showed as modified on every checkout, because nbstripout rewrites their cell ids | Stored in nbstripout's canonical form |
+| **MuSiQue val leaked from train.** Val was a random 10% of train; 82% of its gold passages were also gold for a training question (dev: 0%). Epoch selection rewarded memorising passages. Dev numbers were unaffected. Found on the first full run. | `data.split_train_val` holds out whole groups of questions that share a gold passage, for MuSiQue only; `report.json` records the overlap; `preprocess.VERSION` is 4 |
 
 ## Checked and fine
 

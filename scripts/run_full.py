@@ -2,6 +2,7 @@
 
     uv run python -u scripts/run_full.py musique --out runs/musique-full-v1
     uv run python -u scripts/run_full.py musique --out runs/smoke --limit 40   # quick check
+    uv run python -u scripts/run_full.py musique --out runs/musique-full-v2 --reuse-embeddings runs/musique-full-v1
 
 Stages: prepare data, embed, baselines, cross-encoder (untuned, then fine-tuned),
 cross-encoder scores for the hybrid, GNN, GNN with no edges, hybrid, results.
@@ -16,7 +17,12 @@ Everything is written under ``--out``:
     embeddings/    BGE vectors per split
     checkpoints/   cross_encoder/, gnn/, gnn_k0/, hybrid/
     features/      cross-encoder scores for train, val and dev
-    results/       <method>_dev.jsonl, metrics.json, results.md, by_hops.md
+    results/       <method>_dev.jsonl, metrics.json, results.md, by_hops.md, val_vs_dev.md
+
+``--reuse-embeddings OLD_RUN`` copies vectors from an earlier run's folder when
+only the train/val split changed. Every question is checked against a
+fingerprint of its text and passage order; any mismatch and that split is
+embedded from scratch.
 """
 
 from __future__ import annotations
@@ -30,7 +36,7 @@ import torch
 from datasets import disable_caching
 
 from gnn_rerank import cross_encoder as ce
-from gnn_rerank import gnn, graph, hybrid, hybrid_scores, preprocess, rerank, train_gnn, train_hybrid
+from gnn_rerank import embed, gnn, graph, hybrid, hybrid_scores, preprocess, rerank, train_gnn, train_hybrid
 from gnn_rerank import eval as ev
 
 METRICS = ("recall@5", "recall@10", "all_gold@5", "all_gold@G", "mrr")
@@ -52,6 +58,35 @@ def fresh_run_dir(path: Path) -> Path:
     return path
 
 
+def reuse_embeddings(ds, out: Path, source: Path, model: str = embed.DEFAULT_MODEL) -> None:
+    """Assemble each split's embedding cache from another run's vectors, where the inputs are identical."""
+    pool: dict[str, tuple] = {}
+    for path in sorted((source / "embeddings" / "gnn").glob("*.pt")):
+        saved = torch.load(path, map_location="cpu", weights_only=True)
+        if saved["model"] != model or not saved.get("row_hashes") or saved.get("doc_ids") is None:
+            continue
+        for i, qid in enumerate(saved["question_ids"]):
+            a, b = int(saved["offsets"][i]), int(saved["offsets"][i + 1])
+            pool[qid] = (saved["row_hashes"][i], saved["questions"][i], saved["passages"][a:b], saved["doc_ids"][a:b])
+    for split, rows in ds.items():
+        target = out / "embeddings" / "gnn" / f"{split}.pt"
+        if target.exists():
+            continue
+        hashes = [graph.row_hash(row) for row in rows]
+        ids = list(rows["question_id"])
+        if any(qid not in pool or pool[qid][0] != h for qid, h in zip(ids, hashes)):
+            log(f"embeddings for {split}: not all found in {source}, will embed")
+            continue
+        parts = [pool[qid] for qid in ids]
+        sizes = torch.tensor([0] + [len(p[2]) for p in parts])
+        graph.GraphEmbeddings(
+            model=model, question_ids=ids, questions=torch.stack([p[1] for p in parts]),
+            passages=torch.cat([p[2] for p in parts]), offsets=torch.cumsum(sizes, 0),
+            doc_ids=[d for p in parts for d in p[3]], row_hashes=hashes,
+        ).save(target)
+        log(f"embeddings for {split}: reused from {source}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("dataset", choices=("musique", "hotpotqa", "2wiki"))
@@ -61,20 +96,25 @@ def main() -> None:
     ap.add_argument("--ce-epochs", type=int, default=1)
     ap.add_argument("--gnn-epochs", type=int, default=30)
     ap.add_argument("--neighbors", type=int, default=3)
+    ap.add_argument("--reuse-embeddings", type=Path, default=None, metavar="OLD_RUN",
+                    help="another run's folder to copy matching embeddings from")
     args = ap.parse_args()
 
     device = args.device or ("cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu")
     out = args.out
     (out / "results").mkdir(parents=True, exist_ok=True)
-    (out / "run.json").write_text(json.dumps({**vars(args), "out": str(out), "device": device}, indent=2))
+    (out / "run.json").write_text(json.dumps({**vars(args), "out": str(out), "device": device}, indent=2, default=str))
     disable_caching()  # a stale Hugging Face map cache can return rows from older loader code
     log(f"{args.dataset} on {device}, output in {out}")
 
     # 1. data
     ds, report = preprocess.prepare(args.dataset, limit=args.limit, cache_dir=out / "prepared")
     log("data:", {split: len(rows) for split, rows in ds.items()})
+    log("val split:", report["val_split"], "| gold passages also gold in train:", report["gold_passages_also_gold_in_train"])
 
     # 2. embeddings (one verified cache per split, shared by cosine, GNN and hybrid)
+    if args.reuse_embeddings is not None:
+        reuse_embeddings(ds, out, args.reuse_embeddings)
     emb = {
         split: graph.cached_embeddings(ds[split], out / "embeddings" / f"{split}.pt", device=device, batch_size=64)
         for split in ("train", "val", "dev")
@@ -139,7 +179,15 @@ def main() -> None:
         for hops, m in ev.evaluate_by(ds["dev"], s, key="hops").items()
     }
     (out / "results" / "by_hops.md").write_text(ev.results_table(by_hops, metrics=METRICS) + "\n")
-    print(table, flush=True)
+    # Validation next to dev. Settings are chosen on val, so the two should move together;
+    # a model far better on val than on dev is fitting something val shares with train.
+    val = {"cosine": ev.evaluate(rerank.CosineReranker(emb["val"]), ds["val"])["all_gold@5"]}
+    for name in ("cross_encoder", "gnn", "gnn_k0", "hybrid"):
+        val[name] = json.loads((out / "checkpoints" / name / "complete.json").read_text())["best_all_gold@5"]
+    lines = ["| Method | val all_gold@5 | dev all_gold@5 |", "| --- | --- | --- |"]
+    lines += [f"| {name} | {v:.3f} | {metrics[name]['all_gold@5']:.3f} |" for name, v in val.items()]
+    (out / "results" / "val_vs_dev.md").write_text("\n".join(lines) + "\n")
+    print(table, "\n".join(lines), sep="\n\n", flush=True)
     log("done")
 
 

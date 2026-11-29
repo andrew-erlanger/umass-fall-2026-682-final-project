@@ -554,7 +554,16 @@ row = ds["dev"][0]
   was dropped.
 - The official **test** sets have no labels, so **dev is our test set**. Never train or tune on it.
 - `split_train_val()` holds out 10% of train as **val** for tuning (fixed seed 682, so everyone gets
-  the same split).
+  the same split). Val has to relate to train the way dev does, so the method differs by dataset:
+
+  | Dataset | Dev gold passages that are also gold in train | Val split | Val, same measure |
+  |---|---|---|---|
+  | MuSiQue | 0% | whole groups of questions that share a gold passage | 0% (a random split gives 82%) |
+  | HotpotQA | 59% | random | 59% |
+  | 2WikiMultiHopQA | 68% | random | 66% |
+
+  `report.json` records both numbers as `gold_passages_also_gold_in_train`. A cache prepared before
+  this change (version 3) is rebuilt on the next `prepare()`.
 - About 1.03M unique passages across all three datasets.
 
 ---
@@ -580,6 +589,8 @@ the whole pipeline takes about 2 hours for MuSiQue and about 12 for all three da
 
 ```sh
 uv run python -u scripts/run_full.py musique --out runs/musique-full-v1
+# after a change to the train/val split, reuse the vectors from an earlier run:
+uv run python -u scripts/run_full.py musique --out runs/musique-full-v2 --reuse-embeddings runs/musique-full-v1
 ```
 
 Rerun the same command after an interruption and it continues from the last finished stage.
