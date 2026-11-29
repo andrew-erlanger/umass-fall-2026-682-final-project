@@ -34,8 +34,8 @@ Open problems in the model code are in [`docs/known-issues.md`](docs/known-issue
 
 ## Project management
 
-Plan as of Saturday 28 November 2026. **Poster due Wednesday 2 December, 10am.** Owners below are
-proposed from the group chat and not yet agreed. The report deadline is not recorded anywhere.
+Plan as of Sunday 29 November 2026. **Poster due Wednesday 2 December, 10am.** **Final report due
+Tuesday 15 December.** Owners below are proposed from the group chat and not yet fully agreed.
 
 ### Who does what, and when
 
@@ -76,15 +76,15 @@ Each line is: ID, item, what it waits on, hands-on time, plus unattended machine
 
 **Luke**
 
-- [ ] **Q1** RQ2: connectivity definition and code · waits on I1 · 1 h
-- [ ] **Q2** RQ3: edge-noise sweep code · waits on Q1 · 1 h
-- [ ] **Q3** RQ2 on MuSiQue, figure · waits on Q2, M4 · 1 h + 0.1 h machine
-- [ ] **Q4** RQ3 on MuSiQue, figure · waits on Q3 · 1 h + 0.2 h machine
+- [x] **Q1** RQ2: connectivity definition and code · waits on I1 · 1 h
+- [x] **Q2** RQ3: edge-noise sweep code · waits on Q1 · 1 h
+- [x] **Q3** RQ2 on MuSiQue, figure · waits on Q2, M4 · 1 h + 0.1 h machine
+- [x] **Q4** RQ3 on MuSiQue, figure · waits on Q3 · 1 h + 0.2 h machine
 - [ ] **Q5** RQ2 and RQ3 on the other two datasets · waits on Q4, O3 · 1 h + 0.2 h machine
 
 **Bao**
 
-- [ ] **P1** Poster layout, intro, method, data panels · waits on nothing · 2 h
+- [x] **P1** Poster layout, intro, method, data panels · waits on nothing · 2 h
 - [ ] **P2** Poster results panels, MuSiQue · waits on P1, M4, Q3, Q4, C1, G4 · 2 h
 - [ ] **P3** Add HotpotQA and 2Wiki to the poster · waits on P2, O3, Q5 · 1 h
 
