@@ -65,9 +65,9 @@ Each line is: ID, item, what it waits on, hands-on time, plus unattended machine
 - [x] **I1** Merge Bao's branch into master · waits on nothing · 0.5 h
 - [x] **I2** Merge the cache and hop-count fixes · waits on I1 · 0.5 h
 - [x] **I3** Full-run script with resume · waits on I2 · 1 h + 0.2 h machine
-- [ ] **M1** MuSiQue: embeddings and baselines · waits on I3 · 0.2 h + 0.7 h machine
-- [ ] **M2** MuSiQue: cross-encoder, train and score · waits on M1 · 0.3 h + 1.1 h machine
-- [ ] **M3** MuSiQue: GNN, no-edge GNN, hybrid · waits on M2 · 0.2 h + 0.1 h machine
+- [x] **M1** MuSiQue: embeddings and baselines · waits on I3 · 0.2 h + 0.7 h machine
+- [x] **M2** MuSiQue: cross-encoder, train and score · waits on M1 · 0.3 h + 1.1 h machine
+- [x] **M3** MuSiQue: GNN, no-edge GNN, hybrid · waits on M2 · 0.2 h + 0.1 h machine
 - [ ] **M4** MuSiQue results table, scores to Drive · waits on M3 · 0.5 h
 - [ ] **O1** HotpotQA and 2Wiki: embeddings · waits on M3 · 0.2 h + 3.7 h machine
 - [ ] **O2** HotpotQA and 2Wiki: cross-encoder · waits on O1 · 0.3 h + 7.1 h machine
@@ -101,6 +101,22 @@ Each line is: ID, item, what it waits on, hands-on time, plus unattended machine
 - [ ] **P4** Review, export, submit the poster · waits on P3 · 1 h
 - [ ] **W2** Report: results and discussion · waits on P4, W1, O3, Q5 · 3 h
 - [ ] **W3** Report: edit and submit · waits on W2 · 2 h
+
+### Results so far
+
+MuSiQue, full data, dev set (2,417 questions). Full tables: [docs/results/musique.md](docs/results/musique.md).
+
+| Reranker | all_gold@5 | 2 hops | 3 hops | 4 hops |
+|---|---|---|---|---|
+| Random | 2.5% | 4.2% | 1.1% | 0.0% |
+| Cosine (BGE-base) | 39.5% | 56.2% | 29.6% | 6.4% |
+| Cross-encoder, as downloaded | 30.5% | 44.5% | 21.4% | 4.2% |
+| **Cross-encoder, fine-tuned** | 66.2% | 77.5% | 65.1% | 33.3% |
+| GNN, no edges | 39.3% | 55.2% | 28.4% | 10.9% |
+| GNN | 36.5% | 48.4% | 28.4% | 15.1% |
+| Hybrid | 47.7% | 60.1% | 43.0% | 17.8% |
+
+Files for RQ2, RQ3, the qualitative cases and the poster: `runs/musique-full-v2/` in the shared Drive folder.
 
 ### Decisions still open
 
@@ -182,9 +198,11 @@ docs/
   gnn.md                 GNN layers, training, notebook stages, saved files
   hybrid.md              hybrid steps, cache checks, saved files
   known-issues.md        open problems in the cross-encoder, GNN and hybrid code
+  results/               result tables from full runs
   plan/                  plan.py draws schedule.svg for the Project management section above
 scripts/
   run_full.py            every reranker on one dataset, end to end, outside Colab; resumes by stage
+  connectivity.py        RQ2 table from a finished run: results by whether gold passages are linked
 tests/                   `uv run pytest`
 pyproject.toml           package metadata and dependencies (managed with uv)
 uv.lock                  exact dependency versions for local installs (commit it, don't edit it)
