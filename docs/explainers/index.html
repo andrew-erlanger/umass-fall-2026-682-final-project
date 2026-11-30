@@ -616,6 +616,51 @@ td.lane { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.07em; t
     </div>
   </div>
 
+  <div class="exhibit">
+    <div class="note">
+      <div class="eyebrow">Exact Specification</div>
+      <h3>Under the hood: data structures and equations</h3>
+      <p>The diagram above shows only the node matrix <code>x</code> flowing left to right. In code (<code>graph.py</code>, <code>gnn.py</code>), every question is a <strong>pair of separate tensors</strong> — <code>Data(x, edge_index)</code> — passed into both GAT layers.</p>
+      <p>Edges are <strong>not</strong> stored inside a node's feature vector (bidirectional kNN gives nodes different degrees, so a neighbor list wouldn't fit a fixed-width row). Instead, <code>edge_index</code> is a sparse <strong>attention mask</strong> specifying which pairs <code>(j, i)</code> are allowed to mix.</p>
+      <p>Passage-to-passage cosines are used only to choose which pairs enter <code>edge_index</code>, then discarded.</p>
+    </div>
+    <div class="plain" style="display:grid;gap:1rem">
+      <div class="tbl"><table>
+        <thead><tr><th>Tensor</th><th>Shape / Type</th><th>Contents (one question with N passages)</th></tr></thead>
+        <tbody>
+          <tr><td class="mono"><strong>x</strong></td><td class="mono">[N, 769] float32<br><span class="cap">[N, 770] hybrid</span></td><td>Row <em>i</em> is <code>[v<sub>i</sub>, cos(v<sub>i</sub>, v<sub>Q</sub>)]</code>: unit-normalized 768-d BGE passage vector plus its cosine <em>similarity</em> to the question (higher = closer). Hybrid appends the frozen CE logit <code>s<sub>i</sub><sup>CE</sup></code>.</td></tr>
+          <tr><td class="mono"><strong>edge_index</strong></td><td class="mono">[2, E] int64</td><td>Sparse list of directed index pairs <code>(sender j, receiver i)</code> from bidirectional top-<em>k</em> passage cosine kNN (no self-loops stored; <code>GATConv</code> adds <code>(i, i)</code> internally). Carries <strong>no edge weights</strong>.</td></tr>
+          <tr><td class="mono"><strong>y</strong></td><td class="mono">[N] float32</td><td>Binary gold labels (<code>0</code> or <code>1</code>). Attached <strong>only</strong> during training for BCE loss; never passed at inference.</td></tr>
+        </tbody>
+      </table></div>
+
+      <figure class="fig" style="padding:1rem 1.2rem">
+        <div class="eyebrow" style="margin-bottom:.4rem">What one GATConv head computes on (x, edge_index)</div>
+        <div style="display:grid;gap:.55rem;font-size:.92rem;line-height:1.5">
+          <div><strong>1. Learned linear projection</strong> (shared across every node and question; <code>W ∈ ℝ<sup>d×769</sup></code>):<br>
+            <code class="mono">h<sub>i</sub> = W x<sub>i</sub></code> <span class="cap"> &nbsp;· Layer 1: 4 heads × d=64 → ~197k weights; Layer 2: 1 head × d=1</span></div>
+          <div><strong>2. Masked attention weights</strong> (learned <code>a<sub>src</sub>, a<sub>dst</sub> ∈ ℝ<sup>d</sup></code>; non-neighbors set to <code>−∞</code>):<br>
+            <code class="mono">e<sub>ji</sub> = LeakyReLU(a<sub>src</sub><sup>⊤</sup> h<sub>j</sub> + a<sub>dst</sub><sup>⊤</sup> h<sub>i</sub>)</code> &nbsp;for&nbsp; <code>j ∈ N(i) ∪ {i}</code>, &nbsp;<code>−∞</code> otherwise<br>
+            <code class="mono">α<sub>ji</sub> = exp(e<sub>ji</sub>) / ∑<sub>k ∈ N(i)∪{i}</sub> exp(e<sub>ki</sub>)</code> <span class="cap"> &nbsp;· nonnegative, sums to 1 over i's closed neighborhood</span></div>
+          <div><strong>3. Convex combination + learned bias</strong> (replaces node <em>i</em>'s vector):<br>
+            <code class="mono">h<sub>i</sub>′ = ( ∑<sub>j ∈ N(i)∪{i}</sub> α<sub>ji</sub> h<sub>j</sub> ) + b</code></div>
+          <div style="border-top:1px solid var(--line);padding-top:.5rem"><strong>Full forward pass (<code>PassageGAT</code>):</strong><br>
+            <code class="mono">H<sup>(1)</sup> = Dropout(ReLU(Concat<sub>m=1..4</sub> GATConv<sub>1,m</sub>(x, edge_index)))</code> <span class="cap"> &nbsp;→ [N, 256]</span><br>
+            <code class="mono">logits = GATConv<sub>2</sub>(H<sup>(1)</sup>, edge_index).squeeze(-1)</code> <span class="cap"> &nbsp;→ [N] raw scores (sorted descending to rank)</span></div>
+        </div>
+      </figure>
+
+      <div class="tbl"><table>
+        <thead><tr><th>Equation property</th><th>Direct consequence in our experiments</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Empty <code>edge_index</code> (k = 0)</strong></td><td>Only self-loop <code>(i, i)</code> survives, so <code>α<sub>ii</sub> = 1</code> and <code>h<sub>i</sub>′ = W x<sub>i</sub> + b</code>. The GNN collapses to a 2-layer per-passage MLP (<code>gnn_k0</code>).</td></tr>
+          <tr><td><strong>Additive attention (GAT v1)</strong></td><td><code>a<sub>dst</sub><sup>⊤</sup> h<sub>i</sub></code> is constant across all incoming edges to <em>i</em> and cancels in softmax (static attention). Passages with identical closed neighborhoods get <strong>exact tied scores</strong> (39% of MuSiQue dev).</td></tr>
+          <tr><td><strong>Convex combination, no skip path</strong></td><td>Layer 2 outputs a convex combination of scalars over <code>N(i) ∪ {i}</code>. With ~4 of 5 gold edges pointing to distractors, unlinked gold passages collapse and sharp CE logits in Hybrid get blurred (removing edges recovers 91% of Hybrid's gap).</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </div>
+
   <div class="caveat" data-caveat></div>
 </section>
 
