@@ -277,6 +277,7 @@ td.lane { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.07em; t
       <p>Each question arrives with a fixed set of candidate passages. A few are <strong>gold</strong>: together they contain the answer. The rest are distractors.</p>
       <p>This is the cosine baseline's ranking. Move the cutoff to change how many passages the language model gets to read.</p>
       <p><strong>recall@k</strong> gives partial credit. <strong>all_gold@k</strong> is 1 only if every gold passage makes the cut. That is our headline metric, because a reader missing one hop cannot answer.</p>
+      <p>We also report <strong>all_gold@G</strong>, where <strong>G is that specific question's number of gold passages</strong> (varying both across and within datasets: <code>G = 2</code> on HotpotQA, <code>2</code> or <code>4</code> on 2Wiki, and <code>2, 3,</code> or <code>4</code> on MuSiQue). It is <code>1</code> only for a perfect gold-set ranking — zero distractors above any gold passage.</p>
     </div>
     <figure class="fig">
       <div class="controls">
@@ -707,7 +708,7 @@ td.lane { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.07em; t
     <div class="note">
       <div class="eyebrow">RQ1 · Full Dev Results</div>
       <h3>Cross-encoder wins everywhere; edges hurt naive GAT</h3>
-      <p>Switch datasets to inspect full dev results. <code>all_gold@5</code> asks whether all gold passages land in the top 5; <code>all_gold@G</code> demands an exact top-<code>G</code> ranking with zero distractors.</p>
+      <p>Switch datasets to inspect full dev results. <code>all_gold@5</code> asks whether all gold passages land in the top 5. <code>all_gold@G</code> sets the cutoff per question to <strong><code>G</code> = that question's gold-passage count</strong> (<code>2</code> on HotpotQA; <code>2</code> or <code>4</code> on 2Wiki; <code>2, 3,</code> or <code>4</code> on MuSiQue) — demanding exact top-<code>G</code> perfection with zero distractors above any gold passage.</p>
       <p><strong>Why GNN (no edges) beats Cosine on HotpotQA &amp; 2Wiki but not MuSiQue:</strong> 59% (HotpotQA) and 68% (2Wiki) of dev gold passages also appear as gold in train, letting raw passage vectors memorize training passage distributions. MuSiQue has <strong>0%</strong> train–dev gold overlap (and a grouped 0%-overlap val split), making it the cleanest test of generalization.</p>
     </div>
     <div class="plain">
@@ -830,8 +831,8 @@ td.lane { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.07em; t
     <div class="note">
       <div class="eyebrow">Start Here · Decoder Ring</div>
       <h3>First, what do all these terms mean?</h3>
-      <p>Before looking at a single chart, click through the two core metrics (<strong><code>all_gold@5</code></strong> vs. <strong><code>all_gold@G</code></strong>) and read the six experimental controls on the right.</p>
-      <p><strong>Why <code>@G</code> matters so much:</strong> On HotpotQA and 2Wiki there are only 10 candidate passages total, so putting 2 gold passages anywhere in the top 5 (<code>all_gold@5</code>) saturates near 99%. <strong><code>all_gold@G</code></strong> asks whether the <em>exact</em> top <em>G</em> slots contain <em>only</em> the <em>G</em> gold passages — zero distractors above any gold passage.</p>
+      <p><strong>What is <code>G</code>?</strong> <strong><code>G</code> is defined per question as that question's number of gold passages</strong> — it is not a single constant, and varies both across datasets and <em>within</em> a dataset (<code>G = 2</code> on HotpotQA; <code>G = 2</code> or <code>4</code> on 2Wiki; <code>G = 2, 3,</code> or <code>4</code> on MuSiQue).</p>
+      <p><strong><code>all_gold@5</code> vs. <code>all_gold@G</code>:</strong> <code>all_gold@5</code> checks whether all <code>G</code> gold passages land anywhere in slots 1–5 (leaving <code>5 − G</code> buffer slots, which saturates near 99% on 10-passage HotpotQA/2Wiki). <strong><code>all_gold@G</code></strong> removes the buffer completely: it checks the top 2 slots on a 2-hop question, top 3 on a 3-hop question, and top 4 on a 4-hop question — scoring <code>1</code> only when <strong>zero distractors</strong> rank above any gold passage.</p>
     </div>
     <div class="plain" style="display:grid;gap:1rem">
       <figure class="fig">

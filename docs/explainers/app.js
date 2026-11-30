@@ -631,7 +631,7 @@
       </button>`;
     }).join('');
     $('#mg-readout').innerHTML = `
-      <span>Gold count G = <b>${g}</b></span>
+      <span>G (this question's gold count) = <b>${g}</b></span>
       <span>recall@5 = <b>${rec5}%</b> (${inTop5}/${g})</span>
       <span>all_gold@5 = <b style="color:${ag5 ? 'var(--m-gnn)' : 'var(--noise)'}">${ag5 ? '1 (PASS)' : '0 (FAIL)'}</b></span>
       <span>all_gold@G = <b style="color:${agG ? 'var(--m-gnn)' : 'var(--noise)'}">${agG ? '1 (EXACT TOP-' + g + ')' : '0 (DISTRACTOR ABOVE GOLD)'}</b></span>`;
