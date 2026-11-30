@@ -201,7 +201,28 @@ td.lane { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.07em; t
 #tip { position: fixed; z-index: 20; pointer-events: none; background: var(--ink); color: var(--bg); font-size: 0.8rem; padding: 0.35rem 0.55rem; border-radius: 4px; max-width: 17rem; line-height: 1.35; }
 #tip b { font-weight: 600; }
 
+/* BridgeGNN tab helpers */
+.gloss-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(15.5rem, 1fr)); gap: 0.8rem; }
+.gloss-card { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 0.75rem 0.9rem; display: flex; flex-direction: column; gap: 0.32rem; font-size: 0.88rem; color: var(--ink2); }
+.gloss-card h4 { margin: 0; font-size: 0.92rem; color: var(--ink); display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; }
+.gloss-card strong { color: var(--ink); }
+.slots { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 0.35rem; }
+.slot { border: 1.5px solid var(--line); border-radius: 5px; padding: 0.45rem 0.25rem; text-align: center; cursor: pointer; background: var(--bg); font-family: var(--mono); font-size: 0.78rem; color: var(--ink2); display: flex; flex-direction: column; align-items: center; gap: 0.2rem; user-select: none; }
+.slot:hover { border-color: var(--ink); }
+.slot.gold { background: var(--gold-soft); border-color: var(--gold); color: var(--ink); font-weight: 600; }
+.slot .s-rk { font-size: 0.68rem; color: var(--ink3); }
+.slot.in-g { box-shadow: inset 0 -3px 0 var(--m-gnn); }
+.slot.in-5:not(.in-g) { box-shadow: inset 0 -3px 0 var(--m-cos); }
+.callout { background: var(--bg); border-left: 3px solid var(--m-gnn); padding: 0.65rem 0.9rem; border-radius: 0 5px 5px 0; font-size: 0.9rem; color: var(--ink2); }
+.callout strong { color: var(--ink); }
+.callout.warn { border-left-color: var(--noise); }
+.stat-strip { display: flex; flex-wrap: wrap; gap: 0.5rem 1.2rem; font-size: 0.86rem; background: var(--bg); border: 1px solid var(--line2); border-radius: 5px; padding: 0.55rem 0.8rem; }
+.stat-strip b { font-family: var(--mono); color: var(--ink); }
+.edge-chip { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.82rem; padding: 0.28rem 0.6rem; border: 1px solid var(--line); border-radius: 4px; cursor: pointer; background: var(--surface); color: var(--ink2); font-family: inherit; }
+.edge-chip[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); font-weight: 600; background: var(--line2); }
+
 @media (max-width: 860px) {
+  .slots { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .exhibit { grid-template-columns: minmax(0, 1fr); }
   .split { grid-template-columns: minmax(0, 1fr); }
   .mechs { grid-template-columns: minmax(0, 1fr); }
@@ -221,6 +242,7 @@ td.lane { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.07em; t
       <a href="#rerankers">Four rerankers</a>
       <a href="#graph">Graph and GNN</a>
       <a href="#experiments">Experiments</a>
+      <a href="#bridge">BridgeGNN</a>
       <a href="#plan">Work plan</a>
     </nav>
   </div>
@@ -786,6 +808,281 @@ td.lane { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.07em; t
         <tr><td><strong>Dataset gold-passage reuse</strong></td><td>HotpotQA (59%) and 2Wiki (68%) share gold passages between train and dev, inflating learned models relative to MuSiQue (0% overlap). MuSiQue's val leak was fixed via grouped splitting (v2).</td></tr>
         <tr><td><strong>Single seed &amp; 1 CE epoch</strong></td><td>All full-run numbers are 1 seed (CE already hits 98.6% / 99.5% on HotpotQA / 2Wiki after 1 epoch).</td></tr>
         <tr><td><strong>Answer generation (EM/F1)</strong></td><td>Not yet built; likely deferred to the Dec 15 report unless Justin ships generation code before Monday's freeze.</td></tr>
+      </tbody>
+    </table></div></div>
+  </div>
+</section>
+
+<!-- ============================ BRIDGEGNN ============================ -->
+<section class="view" id="v-bridge" hidden>
+  <div class="lede">
+    <div class="eyebrow">Follow-up Architecture Study · BridgeGNN</div>
+    <h2>The GNN wasn't hopeless — the graph, the inputs, and the residual path were.</h2>
+    <p>Starting from the failure modes diagnosed in <strong>Graph and GNN</strong> and <strong>Experiments</strong>, we redesigned the reranker from scratch (<strong>BridgeGNN</strong>, ~13k–20k weights, zero raw 768-d vectors) and ran a 4-stage multi-seed ablation suite across MuSiQue, HotpotQA, and 2WikiMultiHopQA.</p>
+  </div>
+
+  <div class="caveat" style="border-left:3px solid var(--m-hyb)">
+    <strong>Scope &amp; transparency note:</strong> These follow-up architecture experiments are targeted for the <strong>Dec 15 final report</strong> (not the Wed Dec 2 poster). Every result below is a multi-seed dev mean (<strong>5 seeds</strong> on MuSiQue, <strong>3 seeds</strong> on HotpotQA &amp; 2Wiki) on the exact same full datasets, accompanied by <strong>question-blind (<code>qblind</code>)</strong> and <strong>1-hop linear</strong> controls so we never over-claim.
+  </div>
+
+  <!-- Exhibit 1: Glossary & Interactive @5 vs @G -->
+  <div class="exhibit">
+    <div class="note">
+      <div class="eyebrow">Start Here · Decoder Ring</div>
+      <h3>First, what do all these terms mean?</h3>
+      <p>Before looking at a single chart, click through the two core metrics (<strong><code>all_gold@5</code></strong> vs. <strong><code>all_gold@G</code></strong>) and read the six experimental controls on the right.</p>
+      <p><strong>Why <code>@G</code> matters so much:</strong> On HotpotQA and 2Wiki there are only 10 candidate passages total, so putting 2 gold passages anywhere in the top 5 (<code>all_gold@5</code>) saturates near 99%. <strong><code>all_gold@G</code></strong> asks whether the <em>exact</em> top <em>G</em> slots contain <em>only</em> the <em>G</em> gold passages — zero distractors above any gold passage.</p>
+    </div>
+    <div class="plain" style="display:grid;gap:1rem">
+      <figure class="fig">
+        <div class="controls">
+          <span class="eyebrow">Gold count G</span>
+          <div class="seg" role="group" aria-label="Number of gold passages">
+            <button type="button" data-mg-g="2" aria-pressed="true">2-hop (G=2)</button>
+            <button type="button" data-mg-g="3" aria-pressed="false">3-hop (G=3)</button>
+            <button type="button" data-mg-g="4" aria-pressed="false">4-hop (G=4)</button>
+          </div>
+          <span class="eyebrow">Preset</span>
+          <div class="seg" role="group" aria-label="Ranking preset">
+            <button type="button" data-mg-preset="exact" aria-pressed="false">Perfect top-G</button>
+            <button type="button" data-mg-preset="top5" aria-pressed="true">In top-5, not top-G</button>
+            <button type="button" data-mg-preset="miss" aria-pressed="false">Missed top-5</button>
+          </div>
+        </div>
+        <div class="slots" id="mg-slots"></div>
+        <div class="stat-strip" id="mg-readout"></div>
+        <figcaption>Click any ranked slot (1–10) to toggle whether it holds a gold passage. Green underline = exact top-<em>G</em> zone; blue underline = rest of top-5 zone. Try moving one gold passage from rank 4 to rank 2 to watch <code>all_gold@G</code> flip from 0 to 1 while <code>all_gold@5</code> stays 1.</figcaption>
+      </figure>
+
+      <div class="gloss-grid">
+        <div class="gloss-card">
+          <h4><span><code>qblind</code> (Question-blind)</span><span class="pill">control</span></h4>
+          <p>A sanity-check GNN that gets <strong>zero question info</strong> (no <code>cos(q, p)</code>, no CE logit — constant <code>1</code> on every node) and sees <em>only</em> the passage-to-passage graph. Measures how much accuracy comes purely from benchmark distractor-pool topology rather than answering the question.</p>
+        </div>
+        <div class="gloss-card">
+          <h4><span>Honest val-half Hybrid</span><span class="pill">zero leak</span></h4>
+          <p>Our baseline Hybrid trained on CE scores from CE's <em>own</em> training set (99.1% accurate!), teaching it to trust CE blindly. Here we fit the Hybrid on <strong>half of <code>val</code></strong> (~960 questions CE never trained on) and select the epoch on the other half, grouped so <strong>zero gold passages</strong> repeat across halves.</p>
+        </div>
+        <div class="gloss-card">
+          <h4><span><code>bge_only</code> vs. <code>full</code> edges</span><span class="pill">features</span></h4>
+          <p><strong><code>bge_only</code></strong> uses <em>only</em> the rotation-invariant BGE passage cosine matrix (zero text, zero raw 768 coordinates). <strong><code>full</code></strong> adds explicit directed text bridges: title mentions (<code>i→j</code> and <code>j→i</code>), within-question TF-IDF, and shared proper-noun entities.</p>
+        </div>
+        <div class="gloss-card">
+          <h4><span><code>LinearBridge</code> (19 params)</span><span class="pill">control</span></h4>
+          <p>A tiny 1-hop non-neural baseline: <code>own + Σ w·max(seed·edge)</code>. If multi-layer <code>BridgeGNN</code> beats it — especially on 3- and 4-hop questions — we know multi-hop neural message passing is doing real work beyond a simple 1-hop bonus.</p>
+        </div>
+        <div class="gloss-card">
+          <h4><span>All / None Linked slices</span><span class="pill">RQ2</span></h4>
+          <p>Every model — old and new — is sliced by the <em>same</em> original <code>k=3</code> BGE cosine graph connectivity so numbers are strictly apples-to-apples. Note that a <code>none linked</code> question in BGE <code>k=3</code> may still have links in the dense or title/TF-IDF graph.</p>
+        </div>
+        <div class="gloss-card">
+          <h4><span><code>signed</code> vs. <code>nonneg</code> readout</span><span class="pill">skip</span></h4>
+          <p>Both start at the exact baseline at epoch 0 (<code>ŷ = own + g·Δ</code>, <code>g = 0</code>). <strong><code>nonneg</code></strong> forces <code>Δ ≥ 0</code> via softplus so the graph can only <em>promote</em> bridge passages and can never directly pull down an isolated gold passage.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Exhibit 2: Architecture Surgery & Interactive 8-Channel Edge Inspector -->
+  <div class="exhibit">
+    <div class="note">
+      <div class="eyebrow">The Method · Five Fixes</div>
+      <h3>From <code>PassageGAT</code> to <code>BridgeGNN</code></h3>
+      <p>Every change directly repairs a specific equation-level failure mode we found in <code>PassageGAT</code>:</p>
+      <p><strong>1. Drop the 768 raw coordinates</strong> → stops training-passage memorization (cuts weights from 198k to 13k–20k).</p>
+      <p><strong>2. Dense directed <code>N×N</code> graph</strong> → 20 passages have only 380 pairs; no arbitrary <code>k=3</code> pruning.</p>
+      <p><strong>3. Directed bridge edge features</strong> → passage <code>i</code> mentioning <code>title(j)</code> has <strong>5.7× enrichment</strong> on CE-missed gold passages.</p>
+      <p><strong>4. Source-gated message passing</strong> → weak distractors stay quiet (<code>σ(g<sub>i</sub>) ≈ 0</code>); tested <code>max</code>, smooth-max (<code>lse</code>), <code>attn</code>, and <code>mean</code>.</p>
+      <p><strong>5. Zero-init score skip + ranking loss</strong> → epoch 0 is the exact baseline; trained with within-question pairwise / ListNet ranking loss.</p>
+    </div>
+    <div class="plain" style="display:grid;gap:1rem">
+      <figure class="fig">
+        <div class="scroll-x">
+          <svg viewBox="0 0 760 250" role="img" aria-label="Side-by-side architecture comparison of old PassageGAT versus new BridgeGNN">
+            <!-- Left box: Old PassageGAT -->
+            <rect x="8" y="10" width="352" height="230" rx="6" class="f-bg s-line" stroke-width="1.5"/>
+            <text x="22" y="32" class="t-mono t-small" style="fill:var(--noise)">OLD · PassageGAT (~198,000 weights)</text>
+            <rect x="22" y="46" width="150" height="44" rx="4" class="f-surface s-ink3"/>
+            <text x="97" y="64" text-anchor="middle" class="t-strong">x ∈ ℝ^(N×769)</text>
+            <text x="97" y="80" text-anchor="middle" class="t-small">raw 768-d (memorizes!)</text>
+            <rect x="192" y="46" width="154" height="44" rx="4" class="f-surface s-ink3" stroke-dasharray="4 3"/>
+            <text x="269" y="64" text-anchor="middle" class="t-strong">k=3 mask only</text>
+            <text x="269" y="80" text-anchor="middle" class="t-small">edge cosines discarded</text>
+            <line x1="97" y1="90" x2="180" y2="112" class="s-ink3" stroke-width="1.4" marker-end="url(#ar)"/>
+            <line x1="269" y1="90" x2="196" y2="112" class="s-ink3" stroke-width="1.4" marker-end="url(#ar)"/>
+            <rect x="46" y="114" width="276" height="52" rx="4" class="f-surface" style="stroke:var(--noise)" stroke-width="1.5"/>
+            <text x="184" y="135" text-anchor="middle" class="t-strong">2× GATConv v1 (convex average)</text>
+            <text x="184" y="152" text-anchor="middle" class="t-small">no skip path · 80% distractor nbrs dilute · 39% ties</text>
+            <line x1="184" y1="166" x2="184" y2="188" class="s-ink3" stroke-width="1.4" marker-end="url(#ar)"/>
+            <rect x="74" y="190" width="220" height="36" rx="4" class="f-surface s-ink3"/>
+            <text x="184" y="212" text-anchor="middle" class="t-mono">logits → pointwise BCE</text>
+
+            <!-- Arrow between -->
+            <text x="380" y="130" text-anchor="middle" class="t-strong" style="font-size:18px">→</text>
+
+            <!-- Right box: New BridgeGNN -->
+            <rect x="400" y="10" width="352" height="230" rx="6" class="f-bg" style="stroke:var(--m-gnn)" stroke-width="1.8"/>
+            <text x="414" y="32" class="t-mono t-small" style="fill:var(--m-gnn)">NEW · BridgeGNN (~13,600–20,300 weights)</text>
+            <rect x="414" y="46" width="150" height="44" rx="4" class="f-surface s-ink"/>
+            <text x="489" y="64" text-anchor="middle" class="t-strong">cos4 / CE4 (no 768-d)</text>
+            <text x="489" y="80" text-anchor="middle" class="t-small">rotation-invariant stats</text>
+            <rect x="580" y="46" width="158" height="44" rx="4" class="f-surface" style="stroke:var(--m-gnn)"/>
+            <text x="659" y="64" text-anchor="middle" class="t-strong">Dense E ∈ ℝ^(N×N×8)</text>
+            <text x="659" y="80" text-anchor="middle" class="t-small">BGE + title(i→j) + TF-IDF + ent</text>
+            <line x1="489" y1="90" x2="564" y2="112" class="s-ink" stroke-width="1.4" marker-end="url(#ar)"/>
+            <line x1="659" y1="90" x2="588" y2="112" class="s-ink" stroke-width="1.4" marker-end="url(#ar)"/>
+            <rect x="460" y="114" width="278" height="52" rx="4" class="f-surface" style="stroke:var(--m-gnn)" stroke-width="1.5"/>
+            <text x="599" y="135" text-anchor="middle" class="t-strong">L× BridgeLayer (source-gated + residual)</text>
+            <text x="599" y="152" text-anchor="middle" class="t-small">agg ∈ {max, lse, attn, mean} · LayerNorm · L=1..4</text>
+            <!-- Skip connection arc on the left side -->
+            <path d="M430,90 L430,208 L472,208" fill="none" style="stroke:var(--gold)" stroke-width="2.4" marker-end="url(#ar)"/>
+            <text x="436" y="152" class="t-mono t-small" style="fill:var(--gold)">own</text>
+            <line x1="599" y1="166" x2="599" y2="188" class="s-ink" stroke-width="1.4" marker-end="url(#ar)"/>
+            <rect x="476" y="190" width="262" height="36" rx="4" class="f-surface s-ink"/>
+            <text x="607" y="212" text-anchor="middle" class="t-mono">a·own + b + g·Δ → ListNet / Pairwise</text>
+          </svg>
+        </div>
+        <figcaption><strong>Exact layer math:</strong> Each directed edge <code>i → j</code> computes <code>m<sub>i→j</sub> = GELU(W<sub>s</sub>h<sub>i</sub> + W<sub>d</sub>h<sub>j</sub> + MLP(e<sub>i→j</sub>)) · σ(w<sub>g</sub><sup>⊤</sup>h<sub>i</sub>)</code>, aggregates over all valid senders <code>i ≠ j</code> via <code>max</code> / Boltzmann smooth-max (<code>lse</code>) / edge-biased multi-head <code>attn</code> / <code>mean</code>, and updates <code>h<sub>j</sub> ← LayerNorm(h<sub>j</sub> + MLP([h<sub>j</sub>, agg<sub>j</sub>]))</code>. Score gate <code>g</code> initializes at <code>0</code> so epoch 0 is identically the baseline.</figcaption>
+      </figure>
+
+      <figure class="fig">
+        <div class="controls">
+          <span class="eyebrow">Toggle edge channels on an illustrative 3-hop chain</span>
+          <button type="button" class="edge-chip" data-ech="bge" aria-pressed="true"><span class="dot" style="background:var(--m-cos)"></span>BGE cosine</button>
+          <button type="button" class="edge-chip" data-ech="title" aria-pressed="true"><span class="dot" style="background:var(--gold)"></span>Title mention (i→j)</button>
+          <button type="button" class="edge-chip" data-ech="tfidf" aria-pressed="false"><span class="dot" style="background:var(--m-gnn)"></span>TF-IDF</button>
+          <button type="button" class="edge-chip" data-ech="cap" aria-pressed="false"><span class="dot" style="background:var(--m-hyb)"></span>Shared entities</button>
+        </div>
+        <div class="scroll-x" id="br-edge-svg"></div>
+        <div class="stat-strip" id="br-edge-stats"></div>
+        <figcaption>Why directed bridge channels beat topical cosine alone: BGE cosine connects same-topic distractors to each other, while directed title mentions (<code>i → j</code>) and shared proper nouns trace the actual multi-hop entity chain. Measured stats above come from our full MuSiQue dev edge diagnostic (2,417 questions).</figcaption>
+      </figure>
+    </div>
+  </div>
+
+  <!-- Exhibit 3: Cross-Dataset Results Dashboard -->
+  <div class="exhibit">
+    <div class="note">
+      <div class="eyebrow">Main Results · Stages 1–3</div>
+      <h3>Cross-dataset results: every model beats its baseline on 100% of seeds</h3>
+      <p>Switch between <strong>MuSiQue</strong>, <strong>HotpotQA</strong>, and <strong>2WikiMultiHopQA</strong>, and toggle <strong><code>all_gold@5</code></strong> vs. the stricter <strong><code>all_gold@G</code></strong>.</p>
+      <p>Notice two separate milestones on MuSiQue: even <strong>pure BGE cosines only</strong> (<code>bge_only</code>, zero text edges) jumps standalone GNN from <code>36.5% → 60.4%</code> and lifts Honest Hybrid to <code>71.9%</code> (+5.7 pts over CE). Adding directed text bridges pushes Honest Hybrid to <strong><code>77.4%</code></strong> (+11.2 pts over CE; <code>@G</code> jumps <code>37.4% → 51.6%</code>).</p>
+      <p>On HotpotQA and 2Wiki, look closely at <strong><code>all_gold@G</code></strong>: Honest Hybrid lifts CE from <code>87.4% → 93.1%</code> (+5.7 pts) and <code>95.8% → 99.0%</code> (+3.2 pts) — cutting CE's error rate by 2–5× instead of collapsing.</p>
+    </div>
+    <figure class="fig">
+      <div class="controls">
+        <div class="seg" role="group" aria-label="Dataset">
+          <button type="button" data-br-ds="musique" aria-pressed="true">MuSiQue (2,417)</button>
+          <button type="button" data-br-ds="hotpotqa" aria-pressed="false">HotpotQA (7,384)</button>
+          <button type="button" data-br-ds="2wiki" aria-pressed="false">2Wiki (12,576)</button>
+        </div>
+        <div class="seg" role="group" aria-label="Metric">
+          <button type="button" data-br-metric="ag5" aria-pressed="true">all_gold@5</button>
+          <button type="button" data-br-metric="agG" aria-pressed="false">all_gold@G (strict top-G)</button>
+        </div>
+      </div>
+      <div class="scroll-x" id="br-cross-chart"></div>
+      <div class="stat-strip" id="br-cross-strip"></div>
+      <figcaption>Whiskers show exact <code>[min, max]</code> across seeds (5 seeds MuSiQue; 3 seeds HotpotQA &amp; 2Wiki). Vertical dashed reference lines mark Cosine (blue), Cross-Encoder (orange), and the question-blind <code>qblind_full</code> control (magenta).</figcaption>
+    </figure>
+  </div>
+
+  <!-- Exhibit 4: The qblind Discovery -->
+  <div class="exhibit">
+    <div class="note">
+      <div class="eyebrow">Critical Scientific Check</div>
+      <h3>The <code>qblind</code> discovery: benchmark topology vs. true multi-hop reasoning</h3>
+      <p>Whenever a model jumps by +10 to +30 points, a good researcher tries to <em>break</em> it. So we ran <strong><code>qblind</code></strong>: the exact same <code>BridgeGNN</code> with the question completely deleted.</p>
+      <p><strong>What it caught:</strong> With <code>full</code> text-bridge edges, <code>qblind</code> alone gets <strong>52.8%</strong> on MuSiQue, <strong>91.3%</strong> on HotpotQA, and <strong>90.7%</strong> on 2Wiki — beating Cosine on all three <em>without reading the question!</em></p>
+      <p><strong>Why?</strong> In distractor-setting QA benchmarks, the gold passages form a connected Wikipedia bridge chain while distractors are independently sampled negatives. That topology signal is real inside these benchmarks, but would be much weaker in open-domain retrieval.</p>
+      <p><strong>Why the gain is STILL genuine:</strong> Look at the stacked bars — adding the question cosine and Cross-Encoder on top of <code>qblind</code> adds <strong>+20 to +34 percentage points</strong>, and on <strong><code>bge_only</code></strong> (where <code>qblind</code> is only 26.2%), dense message passing still jumps Cosine <code>39.5% → 60.4%</code> and CE <code>66.2% → 71.9%</code>.</p>
+    </div>
+    <figure class="fig">
+      <div class="controls">
+        <span class="eyebrow">Decompose by metric</span>
+        <div class="seg" role="group" aria-label="Decomposition metric">
+          <button type="button" data-qb-metric="ag5" aria-pressed="true">all_gold@5</button>
+          <button type="button" data-qb-metric="agG" aria-pressed="false">all_gold@G</button>
+        </div>
+      </div>
+      <div class="scroll-x" id="br-qblind-svg"></div>
+      <div class="callout warn" id="br-qblind-note"></div>
+      <div class="legend">
+        <span><span class="dot" style="background:var(--noise);opacity:.75"></span> Question-blind graph topology (<code>qblind</code>)</span>
+        <span><span class="dot" style="background:var(--m-gnn)"></span> + Question cosine (question-anchored GNN gain)</span>
+        <span><span class="dot" style="background:var(--m-hyb)"></span> + Cross-Encoder (Honest Hybrid gain)</span>
+      </div>
+      <figcaption>Reporting <code>qblind</code> alongside <code>bge_only</code> and <code>full</code> is a major scientific strength: it cleanly separates benchmark distractor-pool topology from genuine question-conditioned reasoning.</figcaption>
+    </figure>
+  </div>
+
+  <!-- Exhibit 5: Interactive MuSiQue Ablation Explorer -->
+  <div class="exhibit">
+    <div class="note">
+      <div class="eyebrow">Ablation Ladder · 36 Configs × 5 Seeds</div>
+      <h3>What actually mattered? Explore all 5 design axes</h3>
+      <p>Instead of changing five things at once and guessing what worked, we swept each design decision one axis at a time on MuSiQue (5 seeds per config).</p>
+      <p>Click through the five tabs to see:</p>
+      <p>• <strong>Edges:</strong> every signal adds cleanly from 60.4% → 76.7%.<br>
+         • <strong>Sparsity:</strong> dropping <code>k=3</code> for dense 20×20 alone is worth <strong>+9.1 pts</strong>.<br>
+         • <strong>Depth:</strong> <code>L=1→4</code> unlocks 3- &amp; 4-hop chains and crushes the 19-param <code>LinearBridge</code>.<br>
+         • <strong>Aggregation:</strong> surprise flip between Standalone (<code>attn/lse</code> win) and noisy small-data Hybrid (<code>max</code> wins).<br>
+         • <strong>Loss &amp; Honesty:</strong> 960 honest val-half questions beat 18,012 leaked training questions!</p>
+    </div>
+    <figure class="fig">
+      <div class="controls">
+        <div class="seg" role="group" aria-label="Ablation axis">
+          <button type="button" data-abl-axis="edges" aria-pressed="true">1. Edge channels</button>
+          <button type="button" data-abl-axis="sparsity" aria-pressed="false">2. Sparsity vs Dense</button>
+          <button type="button" data-abl-axis="depth" aria-pressed="false">3. Depth &amp; Hops</button>
+          <button type="button" data-abl-axis="agg" aria-pressed="false">4. Aggregation</button>
+          <button type="button" data-abl-axis="loss" aria-pressed="false">5. Loss &amp; Honesty</button>
+        </div>
+      </div>
+      <div class="scroll-x" id="br-abl-svg"></div>
+      <div class="callout" id="br-abl-note"></div>
+      <div class="tbl"><table id="br-abl-table"></table></div>
+    </figure>
+  </div>
+
+  <!-- Exhibit 6: Stage 4 RQ3 Robustness Reversal -->
+  <div class="exhibit">
+    <div class="note">
+      <div class="eyebrow">Stage 4 · RQ3 Stress Test</div>
+      <h3>Complete reversal of the Hybrid collapse under edge deletion</h3>
+      <p>Recall Luke's headline RQ3 diagnostic on the <strong>original Hybrid</strong> (dashed magenta curve): deleting 100% of passage edges caused accuracy to <strong>jump +16.9 pts</strong> (<code>47.7% → 64.6%</code>), proving its graph edges were net-harmful.</p>
+      <p>Now watch <strong><code>BridgeGNN</code></strong> under the exact same test: deleting edges drops accuracy <strong>monotonically straight back to the exact baseline</strong> — <code>73.7% → 39.5%</code> (exact Cosine) for Standalone, and <code>76.2% → 66.1%</code> (≈ 66.2% CE) for Honest Hybrid.</p>
+      <p>Switch to <strong>Edge Corruption</strong> (scrambling edge feature vectors to inject false bridges): even with <strong>25% of all pairs scrambled</strong>, <code>BridgeGNN</code> Hybrid still beats CE (<code>69.4%</code> vs. <code>66.2%</code>).</p>
+    </div>
+    <figure class="fig">
+      <div class="controls">
+        <div class="seg" role="group" aria-label="Stress test mode">
+          <button type="button" data-st4-mode="del" aria-pressed="true">Edge deletion (0% → 100%)</button>
+          <button type="button" data-st4-mode="cor" aria-pressed="false">Random edge corruption (0% → 100%)</button>
+        </div>
+        <label><input type="checkbox" id="st4-orig" checked> Original Hybrid (collapse)</label>
+        <label><input type="checkbox" id="st4-s1" checked> BridgeGNN Standalone</label>
+        <label><input type="checkbox" id="st4-s2" checked> BridgeGNN Honest Hybrid</label>
+      </div>
+      <div class="scroll-x" id="br-st4-svg"></div>
+      <figcaption id="br-st4-cap"></figcaption>
+    </figure>
+  </div>
+
+  <!-- Exhibit 7: Report Scope & FAQ -->
+  <div class="exhibit">
+    <div class="note">
+      <div class="eyebrow">Report Scope &amp; FAQ</div>
+      <h3>How this fits with the poster and final report</h3>
+      <p>The <strong>Wed Dec 2 poster</strong> stays focused on our baseline RQ1–RQ3 diagnosis across all three datasets. <strong>BridgeGNN</strong> is designed as the follow-up chapter ("Diagnosing and Fixing the GNN") for the <strong>Tue Dec 15 final report</strong>.</p>
+    </div>
+    <div class="plain"><div class="tbl"><table>
+      <thead><tr><th>Key question</th><th>Direct answer</th></tr></thead>
+      <tbody>
+        <tr><td><strong>"How does this relate to our poster?"</strong></td><td>It directly validates it: every single fix in <code>BridgeGNN</code> came straight out of our poster's RQ1 (passage memorization), RQ2 (unweighted <code>k=3</code> cosine edges + static ties), and RQ3 (no skip path + CE overconfidence) findings.</td></tr>
+        <tr><td><strong>"Are the gains only coming from text features?"</strong></td><td>No. Even with <strong><code>bge_only</code></strong> (exact same BGE embeddings, zero text bridges, zero raw 768-d vectors), <code>BridgeGNN</code> jumps MuSiQue Standalone <code>36.5% → 60.4%</code> and beats CE in Honest Hybrid (<code>71.9%</code> vs <code>66.2%</code>, 5/5 seeds). Directed text bridges then add another +5.5 to +13 pts on top.</td></tr>
+        <tr><td><strong>"What is the caveat with <code>qblind</code>?"</strong></td><td>In distractor-setting QA benchmarks, gold passages form a connected Wikipedia bridge chain while distractors don't — so a question-blind text graph already gets <code>52.8%</code> (MuSiQue) and <code>~91%</code> (HotpotQA/2Wiki). We report <code>qblind</code> explicitly alongside <code>+21–34 pp</code> question-anchored gains and strong <code>bge_only</code> gains where <code>qblind</code> is only <code>26.2%</code>.</td></tr>
+        <tr><td><strong>"How heavy is it to train?"</strong></td><td>Lightweight and CPU-friendly: <strong>13k–20k weights</strong> (10–15× smaller than <code>PassageGAT</code>), trains 30 epochs on MuSiQue in ~90 seconds on CPU, and beats CE using only ~960 honest val-half questions (~20 seconds).</td></tr>
       </tbody>
     </table></div></div>
   </div>
