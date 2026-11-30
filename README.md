@@ -34,8 +34,8 @@ Open problems in the model code are in [`docs/known-issues.md`](docs/known-issue
 
 ## Project management
 
-Plan as of Saturday 28 November 2026. **Poster due Wednesday 2 December, 10am.** Owners below are
-proposed from the group chat and not yet agreed. The report deadline is not recorded anywhere.
+Plan as of Sunday 29 November 2026. **Poster due Wednesday 2 December, 10am.** **Final report due
+Tuesday 15 December.** Owners below are proposed from the group chat and not yet fully agreed.
 
 ### Who does what, and when
 
@@ -68,23 +68,23 @@ Each line is: ID, item, what it waits on, hands-on time, plus unattended machine
 - [x] **M1** MuSiQue: embeddings and baselines · waits on I3 · 0.2 h + 0.7 h machine
 - [x] **M2** MuSiQue: cross-encoder, train and score · waits on M1 · 0.3 h + 1.1 h machine
 - [x] **M3** MuSiQue: GNN, no-edge GNN, hybrid · waits on M2 · 0.2 h + 0.1 h machine
-- [ ] **M4** MuSiQue results table, scores to Drive · waits on M3 · 0.5 h
-- [ ] **O1** HotpotQA and 2Wiki: embeddings · waits on M3 · 0.2 h + 3.7 h machine
-- [ ] **O2** HotpotQA and 2Wiki: cross-encoder · waits on O1 · 0.3 h + 7.1 h machine
-- [ ] **O3** HotpotQA and 2Wiki: GNN, hybrid, tables · waits on O2 · 0.5 h + 0.3 h machine
+- [x] **M4** MuSiQue results table, scores to Drive · waits on M3 · 0.5 h
+- [x] **O1** HotpotQA and 2Wiki: embeddings · waits on M3 · 0.2 h + 3.7 h machine
+- [x] **O2** HotpotQA and 2Wiki: cross-encoder · waits on O1 · 0.3 h + 7.1 h machine
+- [x] **O3** HotpotQA and 2Wiki: GNN, hybrid, tables · waits on O2 · 0.5 h + 0.3 h machine
 - [ ] **G3** Generate answers, 500 MuSiQue questions · waits on G2, M4 · 0.3 h + 1.2 h machine
 
 **Luke**
 
-- [ ] **Q1** RQ2: connectivity definition and code · waits on I1 · 1 h
-- [ ] **Q2** RQ3: edge-noise sweep code · waits on Q1 · 1 h
-- [ ] **Q3** RQ2 on MuSiQue, figure · waits on Q2, M4 · 1 h + 0.1 h machine
-- [ ] **Q4** RQ3 on MuSiQue, figure · waits on Q3 · 1 h + 0.2 h machine
+- [x] **Q1** RQ2: connectivity definition and code · waits on I1 · 1 h
+- [x] **Q2** RQ3: edge-noise sweep code · waits on Q1 · 1 h
+- [x] **Q3** RQ2 on MuSiQue, figure · waits on Q2, M4 · 1 h + 0.1 h machine
+- [x] **Q4** RQ3 on MuSiQue, figure · waits on Q3 · 1 h + 0.2 h machine
 - [ ] **Q5** RQ2 and RQ3 on the other two datasets · waits on Q4, O3 · 1 h + 0.2 h machine
 
 **Bao**
 
-- [ ] **P1** Poster layout, intro, method, data panels · waits on nothing · 2 h
+- [x] **P1** Poster layout, intro, method, data panels · waits on nothing · 2 h
 - [ ] **P2** Poster results panels, MuSiQue · waits on P1, M4, Q3, Q4, C1, G4 · 2 h
 - [ ] **P3** Add HotpotQA and 2Wiki to the poster · waits on P2, O3, Q5 · 1 h
 
@@ -104,25 +104,26 @@ Each line is: ID, item, what it waits on, hands-on time, plus unattended machine
 
 ### Results so far
 
-MuSiQue, full data, dev set (2,417 questions). Full tables: [docs/results/musique.md](docs/results/musique.md).
+Full-data dev results (`all_gold@5` / `all_gold@G`). Full tables, hop breakdowns, and RQ2 connectivity tables:
+[HotpotQA](docs/results/hotpotqa.md) (7,384 dev) · [2Wiki](docs/results/2wiki.md) (12,576 dev) · [MuSiQue](docs/results/musique.md) (2,417 dev).
 
-| Reranker | all_gold@5 | 2 hops | 3 hops | 4 hops |
-|---|---|---|---|---|
-| Random | 2.5% | 4.2% | 1.1% | 0.0% |
-| Cosine (BGE-base) | 39.5% | 56.2% | 29.6% | 6.4% |
-| Cross-encoder, as downloaded | 30.5% | 44.5% | 21.4% | 4.2% |
-| **Cross-encoder, fine-tuned** | 66.2% | 77.5% | 65.1% | 33.3% |
-| GNN, no edges | 39.3% | 55.2% | 28.4% | 10.9% |
-| GNN | 36.5% | 48.4% | 28.4% | 15.1% |
-| Hybrid | 47.7% | 60.1% | 43.0% | 17.8% |
+| Reranker | HotpotQA | 2Wiki | MuSiQue |
+|---|---|---|---|
+| Random | 22.3% / 2.0% | 18.4% / 1.9% | 2.5% / 0.1% |
+| Cosine (BGE-base) | 85.4% / 56.0% | 69.9% / 43.3% | 39.5% / 17.1% |
+| Cross-encoder, as downloaded | 73.9% / 45.7% | 61.5% / 37.0% | 30.5% / 14.2% |
+| **Cross-encoder, fine-tuned** | **98.6%** / 87.4% | **99.5%** / 95.8% | **66.2%** / 37.4% |
+| GNN, no edges | 91.3% / 63.7% | 96.9% / 82.5% | 39.3% / 15.7% |
+| GNN | 74.5% / 23.9% | 82.3% / 44.3% | 36.5% / 11.3% |
+| Hybrid *(in-sample CE leak; see known issues)* | 90.6% / 36.0% | 97.6% / 90.3% | 47.7% / 25.7% |
 
-Files for RQ2, RQ3, the qualitative cases and the poster: `runs/musique-full-v2/` in the shared Drive folder.
+Files for RQ2, RQ3, qualitative cases and the poster: `runs/musique-full-v2/`, `runs/hotpotqa-full-v1/`, and `runs/2wiki-full-v1/` in the shared Drive folder.
 
 ### Decisions still open
 
 | Decision | Proposed |
 |---|---|
-| All three datasets on the poster? | Yes, if the overnight run finishes. Otherwise MuSiQue alone. |
+| All three datasets on the poster? | Yes — all three full runs are complete. |
 | Keep answer generation (EM/F1)? | Yes, on 500 MuSiQue questions |
 | Fix the GNN ties and the hybrid leak ([known issues](docs/known-issues.md)) before the poster? | After the first run, as extra rows next to the original numbers |
 | Who owns the report, and when is it due? | Justin drafts, everyone edits |

@@ -1,0 +1,886 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Multi-Hop Reranking Explainers</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+:root { color-scheme: light; }
+body { margin: 0; }
+img { max-width: 100%; }
+[hidden] { display: none !important; }
+/* Layout concept: a lab notebook. Each exhibit pairs a narrow margin note (the telling)
+   with a wide working figure (the showing). Colour is reserved for data: amber marks a
+   gold passage, four fixed hues mark the four rerankers, magenta marks graph noise. */
+:root {
+  --bg: #f3f5f8; --surface: #ffffff; --ink: #14202e; --ink2: #4a5868; --ink3: #6f7c8b;
+  --line: #d5dce5; --line2: #e8ecf1;
+  --gold: #eda100; --gold-ink: #2f2000; --gold-soft: #fdf0cc;
+  --m-cos: #2a78d6; --m-ce: #eb6834; --m-gnn: #1baf7a; --m-hyb: #6250d6;
+  --noise: #d1366f;
+  --sans: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f151c; --surface: #172029; --ink: #e8edf2; --ink2: #b4c0cc; --ink3: #8a98a7;
+    --line: #2d3946; --line2: #212b36;
+    --gold: #dba015; --gold-ink: #1c1300; --gold-soft: #3b2f0f;
+    --m-cos: #3987e5; --m-ce: #d95926; --m-gnn: #199e70; --m-hyb: #9085e9;
+    --noise: #e56a9c; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f151c; --surface: #172029; --ink: #e8edf2; --ink2: #b4c0cc; --ink3: #8a98a7;
+  --line: #2d3946; --line2: #212b36;
+  --gold: #dba015; --gold-ink: #1c1300; --gold-soft: #3b2f0f;
+  --m-cos: #3987e5; --m-ce: #d95926; --m-gnn: #199e70; --m-hyb: #9085e9;
+  --noise: #e56a9c; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 16px; line-height: 1.55; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+.wrap { max-width: 1120px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+a { color: inherit; }
+h1, h2, h3 { text-wrap: balance; line-height: 1.15; margin: 0; letter-spacing: -0.015em; }
+h1 { font-size: clamp(1.7rem, 4vw, 2.5rem); font-weight: 700; }
+h2 { font-size: clamp(1.35rem, 3vw, 1.75rem); font-weight: 600; }
+h3 { font-size: 1.05rem; font-weight: 600; letter-spacing: 0; }
+p { margin: 0; }
+.mono, code { font-family: var(--mono); font-size: 0.86em; }
+.eyebrow { font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink3); }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* top bar */
+.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 9; background: var(--bg); border-bottom: 1px solid var(--line); }
+.top .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1.5rem; padding-block: 0.6rem; }
+.brand { font-weight: 600; font-size: 0.95rem; }
+.brand span { color: var(--ink3); font-weight: 400; }
+nav { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-left: auto; }
+nav a { text-decoration: none; font-size: 0.88rem; padding: 0.3rem 0.7rem; border-radius: 4px; color: var(--ink2); border: 1px solid transparent; }
+nav a:hover { border-color: var(--line); }
+nav a[aria-current="page"] { background: var(--ink); color: var(--bg); }
+
+/* the worked example bar */
+.example { border-bottom: 1px solid var(--line); background: var(--surface); }
+.example .wrap { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem 1.5rem; padding-block: 0.9rem; align-items: start; }
+.example .q { font-size: 1.08rem; font-weight: 500; }
+.example .meta { color: var(--ink2); font-size: 0.88rem; margin-top: 0.15rem; }
+.example label { display: grid; gap: 0.2rem; }
+select { font: inherit; font-size: 0.88rem; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 0.35rem 0.5rem; max-width: 100%; }
+
+/* views and exhibits */
+main { padding-block: 2.2rem 4rem; }
+.view { display: flex; flex-direction: column; gap: 3.2rem; }
+.lede { display: flex; flex-direction: column; gap: 0.7rem; max-width: 46rem; }
+.lede p { font-size: 1.08rem; color: var(--ink2); }
+.exhibit { display: grid; grid-template-columns: minmax(0, 18.5rem) minmax(0, 1fr); gap: 1rem 2.2rem; align-items: start; }
+.note { display: flex; flex-direction: column; gap: 0.7rem; font-size: 0.96rem; color: var(--ink2); }
+.note h3 { color: var(--ink); }
+.note strong { color: var(--ink); font-weight: 600; }
+.fig { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 1rem; display: flex; flex-direction: column; gap: 0.9rem; margin: 0; }
+.fig figcaption, .cap { font-size: 0.84rem; color: var(--ink3); }
+.plain { min-width: 0; display: flex; flex-direction: column; gap: 0.9rem; }
+.scroll-x { overflow-x: auto; }
+.scroll-x > svg { min-width: 620px; }
+svg { display: block; max-width: 100%; height: auto; }
+.caveat { font-size: 0.86rem; color: var(--ink2); border: 1px dashed var(--ink3); border-radius: 6px; padding: 0.6rem 0.8rem; max-width: 46rem; }
+.caveat strong { color: var(--ink); }
+
+/* controls */
+.controls { display: flex; flex-wrap: wrap; gap: 0.6rem 1.4rem; align-items: center; font-size: 0.88rem; color: var(--ink2); }
+.controls label { display: flex; align-items: center; gap: 0.5rem; }
+.controls output { font-family: var(--mono); color: var(--ink); min-width: 2.6ch; display: inline-block; }
+input[type="range"] { accent-color: var(--ink); width: 9.5rem; max-width: 100%; }
+input[type="checkbox"] { accent-color: var(--ink); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+.seg button, .btn { font: inherit; font-size: 0.85rem; color: var(--ink2); background: var(--surface); border: 0; padding: 0.32rem 0.7rem; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.btn { border: 1px solid var(--line); border-radius: 4px; }
+.btn:hover, .seg button:hover { color: var(--ink); }
+.seg button[aria-pressed="true"]:hover { color: var(--bg); }
+
+/* passage chips and ranked lists */
+.chip { display: inline-grid; place-items: center; width: 1.55rem; height: 1.55rem; border-radius: 50%; font-family: var(--mono); font-size: 0.78rem; font-weight: 600; border: 1.5px solid var(--ink3); color: var(--ink2); background: var(--surface); flex: none; }
+.chip.gold { background: var(--gold); border-color: var(--gold); color: var(--gold-ink); }
+.ranklist { display: flex; flex-direction: column; }
+.row { display: grid; grid-template-columns: 1.7rem 1.55rem minmax(0, 1fr) minmax(4.5rem, 30%); gap: 0.6rem; align-items: center; padding: 0.22rem 0.3rem; border-radius: 4px; font-size: 0.88rem; cursor: pointer; border: 0; background: none; color: inherit; font-family: inherit; text-align: left; width: 100%; }
+.row:hover, .row.sel { background: var(--line2); }
+.row .rk { font-family: var(--mono); font-size: 0.78rem; color: var(--ink3); text-align: right; font-variant-numeric: tabular-nums; }
+.row .ttl { min-width: 0; overflow-wrap: anywhere; }
+.row .bar { display: flex; align-items: center; gap: 0.4rem; font-family: var(--mono); font-size: 0.74rem; color: var(--ink3); font-variant-numeric: tabular-nums; }
+.row .bar i { display: block; height: 0.5rem; border-radius: 0 3px 3px 0; background: var(--ink3); min-width: 2px; }
+.row.gold .bar i { background: var(--gold); }
+.row.out { opacity: 0.55; }
+.row.out.gold { opacity: 1; }
+.cut { display: flex; align-items: center; gap: 0.6rem; font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink); margin: 0.2rem 0; }
+.cut::before, .cut::after { content: ""; flex: 1; border-top: 2px solid var(--ink); }
+.readout { display: flex; flex-wrap: wrap; gap: 0.5rem 1.6rem; font-size: 0.9rem; }
+.readout b { font-family: var(--mono); font-weight: 600; }
+.verdict { font-family: var(--mono); font-size: 0.8rem; font-weight: 600; padding: 0.05rem 0.45rem; border-radius: 3px; border: 1.5px solid var(--ink); white-space: nowrap; }
+.verdict.yes { background: var(--ink); color: var(--bg); }
+.reader { border-top: 1px solid var(--line2); padding-top: 0.8rem; font-size: 0.9rem; color: var(--ink2); display: flex; flex-direction: column; gap: 0.3rem; min-height: 5.5rem; }
+.reader h4 { margin: 0; font-size: 0.92rem; color: var(--ink); display: flex; gap: 0.5rem; align-items: center; }
+.split { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 1rem 1.4rem; align-items: start; }
+.mini { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.85rem; min-width: 0; }
+.mini h4 { margin: 0 0 0.15rem; font-size: 0.82rem; font-weight: 600; display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; justify-content: space-between; }
+.mini .it { display: flex; gap: 0.45rem; align-items: center; min-width: 0; }
+.mini .it span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.dot { width: 0.7rem; height: 0.7rem; border-radius: 2px; display: inline-block; flex: none; }
+.minis { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 1rem 1.4rem; }
+
+/* the reasoning chain */
+.chain { display: flex; flex-direction: column; gap: 0; }
+.hop { display: grid; grid-template-columns: 1.55rem minmax(0, 1fr); gap: 0.2rem 0.8rem; padding: 0.55rem 0; }
+.hop + .hop { border-top: 1px dashed var(--line); }
+.hop .sq { font-weight: 500; overflow-wrap: anywhere; }
+.hop .an { color: var(--ink2); font-size: 0.9rem; overflow-wrap: anywhere; }
+.hop .an b { color: var(--ink); }
+.hop .where { grid-column: 2; font-size: 0.84rem; color: var(--ink3); }
+.hop .where b { font-family: var(--mono); color: var(--ink); }
+
+/* tables */
+.tbl { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+th, td { text-align: left; padding: 0.45rem 0.9rem 0.45rem 0; border-bottom: 1px solid var(--line2); vertical-align: top; }
+th { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink3); font-weight: 500; white-space: nowrap; border-bottom-color: var(--line); }
+td.num, th.num { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+td .cellbar { display: inline-block; height: 0.55rem; border-radius: 0 3px 3px 0; vertical-align: middle; margin-right: 0.5rem; }
+.pill { display: inline-block; font-family: var(--mono); font-size: 0.72rem; padding: 0.05rem 0.45rem; border-radius: 3px; border: 1px solid var(--ink3); color: var(--ink2); white-space: nowrap; }
+.pill.done { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.pill.none { border-style: dashed; }
+.rqs { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; }
+.rq { border-top: 2px solid var(--ink); padding-top: 0.6rem; display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.94rem; color: var(--ink2); }
+.rq a { font-size: 0.86rem; color: var(--ink); }
+.mechs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.4rem 1.2rem; }
+.mech { display: flex; flex-direction: column; gap: 0.4rem; margin: 0; font-size: 0.88rem; color: var(--ink2); }
+.mech h4 { margin: 0; font-size: 0.95rem; color: var(--ink); display: flex; align-items: center; gap: 0.45rem; }
+.legend { display: flex; flex-wrap: wrap; gap: 0.35rem 1.1rem; font-size: 0.82rem; color: var(--ink2); }
+.legend span { display: inline-flex; align-items: center; gap: 0.4rem; }
+.legend .ln { width: 1.3rem; border-top: 2px solid var(--ink3); display: inline-block; }
+
+/* svg classes (theme through tokens) */
+.s-ink { stroke: var(--ink); } .s-ink3 { stroke: var(--ink3); } .s-line { stroke: var(--line); }
+.f-ink { fill: var(--ink); } .f-ink2 { fill: var(--ink2); } .f-ink3 { fill: var(--ink3); } .f-surface { fill: var(--surface); } .f-bg { fill: var(--bg); } .f-gold { fill: var(--gold); } .f-goldink { fill: var(--gold-ink); } .f-none { fill: none; }
+svg text { font-family: var(--sans); font-size: 12px; fill: var(--ink2); }
+svg text.t-mono { font-family: var(--mono); font-size: 11px; }
+svg text.t-strong { fill: var(--ink); font-weight: 600; }
+svg text.t-small { font-size: 10.5px; fill: var(--ink3); }
+.node { cursor: pointer; }
+.node circle { fill: var(--surface); stroke: var(--ink3); stroke-width: 1.5; }
+.node.gold circle { fill: var(--gold); stroke: var(--gold); }
+.node text { font-family: var(--mono); font-size: 11.5px; font-weight: 600; fill: var(--ink2); text-anchor: middle; pointer-events: none; }
+.node.gold text { fill: var(--gold-ink); }
+.node .ring { fill: none; stroke: var(--ink); stroke-width: 2.5; }
+.node.dim { opacity: 0.35; }
+.edge { stroke: var(--ink3); stroke-width: 1.2; opacity: 0.55; fill: none; }
+.edge.gg { stroke: var(--gold); stroke-width: 3; opacity: 1; }
+.edge.hot { stroke: var(--ink); opacity: 1; }
+.edge.dim { opacity: 0.12; }
+.edge.del { stroke: var(--noise); stroke-dasharray: 3 4; opacity: 0.8; }
+.edge.add { stroke: var(--noise); stroke-width: 2; opacity: 1; }
+.grid { stroke: var(--line2); }
+.bl { fill: none; stroke: var(--ink3); stroke-width: 1; opacity: 0.45; }
+.bl.gold { stroke: var(--gold); stroke-width: 2.5; opacity: 1; }
+.bc circle { fill: var(--surface); stroke: var(--ink3); stroke-width: 1.2; }
+.bc.gold circle { fill: var(--gold); stroke: var(--gold); }
+.bc text { font-family: var(--mono); font-size: 9.5px; font-weight: 600; text-anchor: middle; fill: var(--ink2); pointer-events: none; }
+.bc.gold text { fill: var(--gold-ink); }
+.bump.focus [data-p]:not(.on) { opacity: 0.1; }
+.bump.focus .bl.on { stroke: var(--ink); stroke-width: 2.5; opacity: 1; }
+.bump.focus .bl.gold.on { stroke: var(--gold); }
+.gbar { fill: var(--ink3); opacity: 0.45; }
+.gbar.crit { fill: var(--ink); opacity: 1; }
+.gslack { stroke: var(--ink3); stroke-width: 1.5; stroke-dasharray: 2 3; }
+.glane { fill: var(--line2); }
+.gdone { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 5 4; }
+tr.crit td:first-child { font-weight: 700; }
+td.lane { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink3); padding-top: 1rem; }
+#tip { position: fixed; z-index: 20; pointer-events: none; background: var(--ink); color: var(--bg); font-size: 0.8rem; padding: 0.35rem 0.55rem; border-radius: 4px; max-width: 17rem; line-height: 1.35; }
+#tip b { font-weight: 600; }
+
+@media (max-width: 860px) {
+  .exhibit { grid-template-columns: minmax(0, 1fr); }
+  .split { grid-template-columns: minmax(0, 1fr); }
+  .mechs { grid-template-columns: minmax(0, 1fr); }
+  .example .wrap { grid-template-columns: minmax(0, 1fr); }
+  nav { margin-left: 0; }
+}
+@media (prefers-reduced-motion: no-preference) { .row, nav a { transition: background-color 0.12s; } }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <div class="brand">Multi-hop reranking <span>· CS 682 project explainers</span></div>
+    <nav aria-label="Explainers">
+      <a href="#problem">The problem</a>
+      <a href="#rerankers">Four rerankers</a>
+      <a href="#graph">Graph and GNN</a>
+      <a href="#experiments">Experiments</a>
+      <a href="#plan">Work plan</a>
+    </nav>
+  </div>
+</header>
+
+<div class="example" id="example-bar">
+  <div class="wrap">
+    <div>
+      <div class="eyebrow">Worked example · a real MuSiQue dev question</div>
+      <div class="q" id="ex-q"></div>
+      <div class="meta" id="ex-meta"></div>
+    </div>
+    <label><span class="eyebrow">Switch question</span>
+      <select id="ex-select"></select>
+    </label>
+  </div>
+</div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" orient="auto"><path d="M0 0L10 5L0 10z" class="f-ink"/></marker></defs></svg>
+<main class="wrap">
+
+<!-- ============================ THE PROBLEM ============================ -->
+<section class="view" id="v-problem">
+  <div class="lede">
+    <h1>Answering some questions takes two passages. Rerankers score them one at a time.</h1>
+    <p>We compare four ways to rank the candidate passages for a multi-hop question, and test when a graph over the passages helps find <em>all</em> the evidence.</p>
+  </div>
+
+  <div class="exhibit">
+    <div class="note">
+      <h3>One question, its candidates, one ranking</h3>
+      <p>Each question arrives with a fixed set of candidate passages. A few are <strong>gold</strong>: together they contain the answer. The rest are distractors.</p>
+      <p>This is the cosine baseline's ranking. Move the cutoff to change how many passages the language model gets to read.</p>
+      <p><strong>recall@k</strong> gives partial credit. <strong>all_gold@k</strong> is 1 only if every gold passage makes the cut. That is our headline metric, because a reader missing one hop cannot answer.</p>
+    </div>
+    <figure class="fig">
+      <div class="controls">
+        <label for="k-slider">Cutoff k <input type="range" id="k-slider" min="1" max="10" value="5"> <output id="k-out">5</output></label>
+        <label for="gold-toggle"><input type="checkbox" id="gold-toggle" checked> Show which passages are gold</label>
+      </div>
+      <div class="readout" id="rank-readout"></div>
+      <div class="ranklist" id="rank-list"></div>
+      <div class="reader" id="reader"></div>
+      <figcaption>Scores are cosine similarity between BGE-base embeddings of the question and each passage. Select a row to read the passage.</figcaption>
+    </figure>
+  </div>
+
+  <div class="exhibit">
+    <div class="note">
+      <h3>Why a gold passage can rank low</h3>
+      <p>MuSiQue records how each question decomposes into single-hop steps. Each step is answered by one gold passage.</p>
+      <p>A later step often depends on an entity that the question never names. Its passage shares few words with the question, so a scorer that looks at one passage at a time has little to go on.</p>
+      <p>That passage is often similar to the <em>other</em> gold passage. A graph over the passages can carry that signal.</p>
+    </div>
+    <figure class="fig">
+      <div class="chain" id="chain"></div>
+      <figcaption id="chain-cap"></figcaption>
+    </figure>
+  </div>
+
+  <div class="exhibit">
+    <div class="note">
+      <h3>Where reranking sits</h3>
+      <p>Only the reranker changes between our four systems. The candidates, the cutoff and the language model stay fixed, so differences in the answer come from the ranking.</p>
+      <p>We measure twice: the ranking itself, then the answers a frozen language model produces from the top passages.</p>
+    </div>
+    <figure class="fig">
+      <div class="scroll-x">
+      <svg viewBox="0 0 760 190" role="img" aria-label="Pipeline: a question and its candidate passages go to a reranker, the top 5 go to a frozen language model, which produces an answer. Ranking metrics are measured after the reranker, answer metrics after the language model.">
+        <rect x="6" y="40" width="150" height="62" rx="5" class="f-bg s-ink3"/>
+        <text x="81" y="66" text-anchor="middle" class="t-strong">Question</text>
+        <text x="81" y="84" text-anchor="middle">+ 10 or 20 candidates</text>
+        <line x1="156" y1="71" x2="206" y2="71" class="s-ink" stroke-width="1.5" marker-end="url(#ar)"/>
+        <rect x="208" y="28" width="170" height="86" rx="5" class="f-bg s-ink" stroke-width="2"/>
+        <text x="293" y="52" text-anchor="middle" class="t-strong">Reranker</text>
+        <text x="293" y="70" text-anchor="middle">cosine · cross-encoder</text>
+        <text x="293" y="86" text-anchor="middle">GNN · hybrid</text>
+        <text x="293" y="104" text-anchor="middle" class="t-small">the only part that changes</text>
+        <line x1="378" y1="71" x2="428" y2="71" class="s-ink" stroke-width="1.5" marker-end="url(#ar)"/>
+        <rect x="430" y="40" width="96" height="62" rx="5" class="f-bg s-ink3"/>
+        <text x="478" y="66" text-anchor="middle" class="t-strong">Top 5</text>
+        <text x="478" y="84" text-anchor="middle">passages</text>
+        <line x1="526" y1="71" x2="566" y2="71" class="s-ink" stroke-width="1.5" marker-end="url(#ar)"/>
+        <rect x="568" y="40" width="96" height="62" rx="5" class="f-bg s-ink3" stroke-dasharray="5 4"/>
+        <text x="616" y="66" text-anchor="middle" class="t-strong">Frozen LLM</text>
+        <text x="616" y="84" text-anchor="middle">reads them</text>
+        <line x1="664" y1="71" x2="704" y2="71" class="s-ink" stroke-width="1.5" marker-end="url(#ar)"/>
+        <text x="708" y="75" class="t-strong">Answer</text>
+        <line x1="478" y1="102" x2="478" y2="138" class="s-ink3" stroke-dasharray="2 3"/>
+        <text x="478" y="154" text-anchor="middle" class="t-mono">recall@5 · recall@10</text>
+        <text x="478" y="170" text-anchor="middle" class="t-mono">all_gold@5</text>
+        <line x1="724" y1="84" x2="724" y2="138" class="s-ink3" stroke-dasharray="2 3"/>
+        <text x="752" y="154" text-anchor="end" class="t-mono">exact match · F1</text>
+        <text x="752" y="170" text-anchor="end" class="t-small">dashed = not built yet</text>
+      </svg>
+      </div>
+      <figcaption>The proposal's metric "Complete Support Recall@5" is <code>all_gold@5</code> in our code.</figcaption>
+    </figure>
+  </div>
+
+  <div class="exhibit">
+    <div class="note">
+      <h3>Three datasets</h3>
+      <p>All three give every question its own small candidate set with labelled gold passages, so no retrieval index is needed.</p>
+      <p>The official test sets are unlabelled. We hold out 10% of train as validation and report on dev.</p>
+    </div>
+    <div class="plain">
+      <div class="tbl"><table>
+        <thead><tr><th>Dataset</th><th class="num">Train</th><th class="num">Dev</th><th class="num">Candidates</th><th class="num">Gold</th><th>What it adds</th></tr></thead>
+        <tbody>
+          <tr><td><strong>MuSiQue-Ans</strong></td><td class="num">19,938</td><td class="num">2,417</td><td class="num">20</td><td class="num">2–4</td><td>Hop count and step-by-step decomposition. Hardest candidate sets.</td></tr>
+          <tr><td><strong>2WikiMultiHopQA</strong></td><td class="num">167,454</td><td class="num">12,576</td><td class="num">10</td><td class="num">2–4</td><td>Question types and evidence triples.</td></tr>
+          <tr><td><strong>HotpotQA</strong> (distractor)</td><td class="num">90,447</td><td class="num">7,405</td><td class="num">10</td><td class="num">2</td><td>Two gold passages among eight distractors.</td></tr>
+        </tbody>
+      </table></div>
+      <p class="cap">Before any method sees the data we normalise whitespace, drop empty passages, merge exact duplicates, drop questions with fewer than two gold passages, and shuffle passage order per question so position cannot leak the answer.</p>
+    </div>
+  </div>
+
+  <div class="exhibit">
+    <div class="note">
+      <h3>Three research questions</h3>
+      <p>The first asks which reranker wins. The other two ask <em>when</em> a graph helps and how fragile it is.</p>
+    </div>
+    <div class="rqs">
+      <div class="rq"><div class="eyebrow">RQ1 · hybrid</div><p>Does a GNN that also sees cross-encoder scores beat the cross-encoder and the GNN alone?</p><a href="#rerankers">See the four rerankers</a></div>
+      <div class="rq"><div class="eyebrow">RQ2 · connectivity</div><p>Do graph rerankers help most when the gold passages are linked to each other in the graph?</p><a href="#experiments">See the connectivity groups</a></div>
+      <div class="rq"><div class="eyebrow">RQ3 · noise</div><p>How quickly do graph rerankers degrade when edges are randomly deleted or inserted?</p><a href="#experiments">Corrupt a graph yourself</a></div>
+    </div>
+  </div>
+
+  <div class="exhibit">
+    <div class="note">
+      <h3>Where the work stands</h3>
+      <p>As of 28 November. The poster is due 2 December at 10am.</p>
+    </div>
+    <div class="plain"><div class="tbl"><table>
+      <thead><tr><th>Piece</th><th>State</th><th>Notes</th></tr></thead>
+      <tbody>
+        <tr><td>Repo, Colab workflow, shared Drive</td><td><span class="pill done">merged</span></td><td>Andrew</td></tr>
+        <tr><td>Cleaning, shared evaluation, embedding cache, random and cosine baselines</td><td><span class="pill done">merged</span></td><td>Justin</td></tr>
+        <tr><td>Stale-cache guards, hop recount, architecture docs</td><td><span class="pill">branch, no PR</span></td><td>Andrew</td></tr>
+        <tr><td>Cross-encoder, graph builder, GNN, hybrid</td><td><span class="pill">branch, no PR</span></td><td>Bao. Run on 64 questions per dataset so far.</td></tr>
+        <tr><td>Full-data training runs on all three datasets</td><td><span class="pill none">not started</span></td><td></td></tr>
+        <tr><td>RQ2 connectivity analysis</td><td><span class="pill none">claimed</span></td><td>Nothing pushed yet.</td></tr>
+        <tr><td>RQ3 edge-noise sweep</td><td><span class="pill none">not started</span></td><td></td></tr>
+        <tr><td>Answer generation, exact match and F1</td><td><span class="pill none">not started</span></td><td>Largest remaining scope.</td></tr>
+        <tr><td>Qualitative cases, poster, final report</td><td><span class="pill none">not started</span></td><td></td></tr>
+      </tbody>
+    </table></div></div>
+  </div>
+</section>
+
+<!-- ============================ FOUR RERANKERS ============================ -->
+<section class="view" id="v-rerankers" hidden>
+  <div class="lede">
+    <h2>Four rerankers, differing in what each one is allowed to see</h2>
+    <p>All four take the same question and candidates and return one score per passage. They differ in whether the question meets the passage's words, and whether passages can inform each other.</p>
+  </div>
+
+  <div class="exhibit">
+    <div class="note">
+      <h3>What each scorer sees</h3>
+      <p><strong>Cosine</strong> compresses the question and each passage separately, then compares the two vectors.</p>
+      <p>The <strong>cross-encoder</strong> reads the question and one passage together. It is far sharper, and still blind to the other passages.</p>
+      <p>The <strong>GNN</strong> starts from the cosine reranker's vectors and lets each passage hear from its neighbours before scoring.</p>
+      <p>The <strong>hybrid</strong> is the same GNN with the cross-encoder's score added to every node.</p>
+    </div>
+    <div class="plain">
+      <div class="mechs">
+        <figure class="mech">
+          <svg viewBox="0 0 260 150" role="img" aria-label="Cosine: question and passage are encoded separately into vectors, then compared with a dot product.">
+            <rect x="8" y="22" width="78" height="26" rx="4" class="f-bg s-ink3"/><text x="47" y="39" text-anchor="middle">question</text>
+            <rect x="8" y="102" width="78" height="26" rx="4" class="f-bg s-ink3"/><text x="47" y="119" text-anchor="middle">passage</text>
+            <line x1="86" y1="35" x2="108" y2="35" class="s-ink" marker-end="url(#ar)"/><line x1="86" y1="115" x2="108" y2="115" class="s-ink" marker-end="url(#ar)"/>
+            <rect x="110" y="22" width="44" height="26" rx="4" class="f-bg" stroke="var(--m-cos)" stroke-width="2"/><text x="132" y="39" text-anchor="middle" class="t-mono">BGE</text>
+            <rect x="110" y="102" width="44" height="26" rx="4" class="f-bg" stroke="var(--m-cos)" stroke-width="2"/><text x="132" y="119" text-anchor="middle" class="t-mono">BGE</text>
+            <line x1="154" y1="35" x2="170" y2="35" class="s-ink" marker-end="url(#ar)"/><line x1="154" y1="115" x2="170" y2="115" class="s-ink" marker-end="url(#ar)"/>
+            <g fill="var(--m-cos)"><rect x="173" y="30" width="8" height="10"/><rect x="183" y="30" width="8" height="10" opacity=".6"/><rect x="193" y="30" width="8" height="10" opacity=".85"/><rect x="203" y="30" width="8" height="10" opacity=".4"/>
+            <rect x="173" y="110" width="8" height="10" opacity=".5"/><rect x="183" y="110" width="8" height="10"/><rect x="193" y="110" width="8" height="10" opacity=".7"/><rect x="203" y="110" width="8" height="10" opacity=".9"/></g>
+            <line x1="192" y1="42" x2="192" y2="64" class="s-ink"/><line x1="192" y1="108" x2="192" y2="86" class="s-ink"/>
+            <circle cx="192" cy="75" r="11" class="f-bg s-ink"/><text x="192" y="79" text-anchor="middle" class="t-mono">cos</text>
+            <line x1="203" y1="75" x2="222" y2="75" class="s-ink" marker-end="url(#ar)"/><text x="226" y="79" class="t-strong">score</text>
+          </svg>
+          <h4><span class="dot" style="background:var(--m-cos)"></span>Cosine baseline</h4>
+          <p>Two separate encodings, one dot product. Cheap, and embeddings are computed once and cached.</p>
+        </figure>
+        <figure class="mech">
+          <svg viewBox="0 0 260 150" role="img" aria-label="Cross-encoder: question and passage are fed together into one transformer that outputs a score.">
+            <rect x="8" y="36" width="78" height="26" rx="4" class="f-bg s-ink3"/><text x="47" y="53" text-anchor="middle">question</text>
+            <rect x="8" y="88" width="78" height="26" rx="4" class="f-bg s-ink3"/><text x="47" y="105" text-anchor="middle">passage</text>
+            <line x1="86" y1="49" x2="116" y2="62" class="s-ink" marker-end="url(#ar)"/><line x1="86" y1="101" x2="116" y2="88" class="s-ink" marker-end="url(#ar)"/>
+            <rect x="118" y="30" width="82" height="90" rx="4" class="f-bg" stroke="var(--m-ce)" stroke-width="2"/>
+            <text x="159" y="66" text-anchor="middle" class="t-mono">MiniLM</text><text x="159" y="82" text-anchor="middle" class="t-small">every word of</text><text x="159" y="95" text-anchor="middle" class="t-small">both, together</text>
+            <line x1="200" y1="75" x2="222" y2="75" class="s-ink" marker-end="url(#ar)"/><text x="226" y="79" class="t-strong">score</text>
+          </svg>
+          <h4><span class="dot" style="background:var(--m-ce)"></span>Cross-encoder</h4>
+          <p>One transformer pass per question-passage pair. We fine-tune <code>ms-marco-MiniLM-L6-v2</code> on gold labels.</p>
+        </figure>
+        <figure class="mech">
+          <svg viewBox="0 0 260 150" role="img" aria-label="GNN: passages are nodes in a graph. Each node receives messages from its neighbours before it is scored.">
+            <g class="s-ink3" stroke-width="1.2"><line x1="60" y1="40" x2="130" y2="70"/><line x1="56" y1="112" x2="130" y2="70"/><line x1="130" y1="70" x2="200" y2="42"/><line x1="200" y1="42" x2="206" y2="110"/><line x1="56" y1="112" x2="60" y2="40"/></g>
+            <g stroke="var(--m-gnn)" stroke-width="2.2" marker-end="url(#ar)"><line x1="70" y1="44" x2="117" y2="64"/><line x1="67" y1="106" x2="117" y2="77"/><line x1="189" y1="46" x2="143" y2="65"/></g>
+            <g class="f-bg s-ink" stroke-width="1.5"><circle cx="60" cy="40" r="12"/><circle cx="56" cy="112" r="12"/><circle cx="200" cy="42" r="12"/><circle cx="206" cy="110" r="12"/></g>
+            <circle cx="130" cy="70" r="13" class="f-bg" stroke="var(--m-gnn)" stroke-width="2.5"/>
+            <text x="130" y="140" text-anchor="middle" class="t-small">node = passage vector + cosine to the question</text>
+          </svg>
+          <h4><span class="dot" style="background:var(--m-gnn)"></span>GNN</h4>
+          <p>A two-layer graph attention network over a similarity graph of the passages. Scores all of a question's passages at once.</p>
+        </figure>
+        <figure class="mech">
+          <svg viewBox="0 0 260 150" role="img" aria-label="Hybrid: the same graph, with each node also carrying the cross-encoder's score for that passage.">
+            <g class="s-ink3" stroke-width="1.2"><line x1="60" y1="40" x2="130" y2="70"/><line x1="56" y1="112" x2="130" y2="70"/><line x1="130" y1="70" x2="200" y2="42"/><line x1="200" y1="42" x2="206" y2="110"/><line x1="56" y1="112" x2="60" y2="40"/></g>
+            <g class="f-bg s-ink" stroke-width="1.5"><circle cx="60" cy="40" r="12"/><circle cx="56" cy="112" r="12"/><circle cx="200" cy="42" r="12"/><circle cx="206" cy="110" r="12"/></g>
+            <circle cx="130" cy="70" r="13" class="f-bg" stroke="var(--m-hyb)" stroke-width="2.5"/>
+            <g fill="var(--m-ce)"><rect x="70" y="24" width="12" height="9" rx="2"/><rect x="66" y="96" width="12" height="9" rx="2"/><rect x="210" y="26" width="12" height="9" rx="2"/><rect x="216" y="94" width="12" height="9" rx="2"/><rect x="141" y="53" width="12" height="9" rx="2"/></g>
+            <text x="130" y="140" text-anchor="middle" class="t-small">each node also carries its cross-encoder score</text>
+          </svg>
+          <h4><span class="dot" style="background:var(--m-hyb)"></span>Hybrid</h4>
+          <p>The cross-encoder is trained first and frozen. Its score becomes one extra input per node. Only the GNN learns.</p>
+        </figure>
+      </div>
+      <div class="tbl"><table>
+        <thead><tr><th>Reranker</th><th>Question meets passage words</th><th>Passages inform each other</th><th>Trained on our data</th></tr></thead>
+        <tbody>
+          <tr><td>Cosine</td><td>No</td><td>No</td><td>No</td></tr>
+          <tr><td>Cross-encoder</td><td>Yes</td><td>No</td><td>Fine-tuned</td></tr>
+          <tr><td>GNN</td><td>No</td><td>Yes</td><td>From scratch</td></tr>
+          <tr><td>Hybrid</td><td>Yes, through the frozen score</td><td>Yes</td><td>GNN part only</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </div>
+
+  <div class="exhibit">
+    <div class="note">
+      <h3>The same passages, ranked four ways</h3>
+      <p>Each line is one passage of the worked example. Follow the amber lines: those are the gold passages.</p>
+      <p>A reranker succeeds on this question when every amber line ends above the cutoff in its column.</p>
+      <p>Switch questions at the top. The rerankers do not fail on the same ones.</p>
+    </div>
+    <figure class="fig">
+      <div class="scroll-x" id="bump"></div>
+      <div class="legend"><span><span class="chip gold" style="width:1.1rem;height:1.1rem"></span> gold passage</span><span><span class="chip" style="width:1.1rem;height:1.1rem"></span> distractor</span><span><span class="ln" style="border-color:var(--ink)"></span> top-5 cutoff</span></div>
+      <figcaption id="bump-cap"></figcaption>
+    </figure>
+  </div>
+
+  <div class="caveat" data-caveat></div>
+</section>
+
+<!-- ============================ GRAPH AND GNN ============================ -->
+<section class="view" id="v-graph" hidden>
+  <div class="lede">
+    <h2>From twenty loose passages to a graph a network can read</h2>
+    <p>The GNN needs to know which passages are related. We build that graph from the passages alone, then let a small attention network pass information along its edges.</p>
+  </div>
+
+  <div class="exhibit">
+    <div class="note">
+      <h3>Where the graph comes from</h3>
+      <p><strong>The datasets contain no graph.</strong> A question arrives as a list of 20 passages. We make the graph ourselves, one per question.</p>
+      <p>One model, <strong>BGE</strong>, turns the question and each passage into a vector. We download it and never train it.</p>
+      <p>Those 21 vectors are everything the GNN gets. It never reads a word. They are used three ways, shown on the right.</p>
+      <p>So the GNN is only as good as BGE's sense of which texts are alike. The cross-encoder shares none of this: it reads the text.</p>
+    </div>
+    <div class="plain">
+      <figure class="fig">
+        <div class="scroll-x">
+        <svg viewBox="0 0 820 262" role="img" aria-label="One question and 20 passages go through the frozen BGE embedder to give 21 vectors. From the vectors come three things: the question-to-passage cosine, one number per node; each passage's own vector, 768 numbers per node; and the passage-to-passage cosines, which pick each passage's 3 nearest neighbours as edges and are then dropped. All three feed the GNN, the only part we train.">
+          <rect x="6" y="92" width="96" height="66" rx="5" class="f-bg s-ink3"/><text x="54" y="121" text-anchor="middle" class="t-strong">1 question</text><text x="54" y="139" text-anchor="middle" class="t-strong">20 passages</text>
+          <line x1="102" y1="125" x2="124" y2="125" class="s-ink" stroke-width="1.5" marker-end="url(#ar)"/>
+          <rect x="126" y="92" width="104" height="66" rx="5" class="f-bg" stroke="var(--m-cos)" stroke-width="2"/><text x="178" y="116" text-anchor="middle" class="t-mono t-strong">BGE</text><text x="178" y="134" text-anchor="middle" class="t-small">downloaded,</text><text x="178" y="147" text-anchor="middle" class="t-small">never trained</text>
+          <line x1="230" y1="125" x2="252" y2="125" class="s-ink" stroke-width="1.5" marker-end="url(#ar)"/>
+          <rect x="254" y="92" width="104" height="66" rx="5" class="f-bg s-ink3"/><text x="306" y="116" text-anchor="middle" class="t-strong">21 vectors</text><text x="306" y="134" text-anchor="middle" class="t-small">768 numbers each,</text><text x="306" y="147" text-anchor="middle" class="t-small">all of length 1</text>
+          <g class="s-ink" stroke-width="1.5" marker-end="url(#ar)"><line x1="358" y1="112" x2="390" y2="50"/><line x1="358" y1="125" x2="390" y2="125"/><line x1="358" y1="138" x2="390" y2="208"/></g>
+          <rect x="392" y="20" width="270" height="56" rx="5" class="f-bg s-ink3"/><text x="404" y="43" class="t-strong">Question-to-passage cosine</text><text x="404" y="62">becomes 1 number on each node</text>
+          <rect x="392" y="97" width="270" height="56" rx="5" class="f-bg s-ink3"/><text x="404" y="120" class="t-strong">The passage's vector, as it is</text><text x="404" y="139">becomes 768 numbers on each node</text>
+          <rect x="392" y="174" width="270" height="72" rx="5" class="f-bg s-ink3"/><text x="404" y="197" class="t-strong">Passage-to-passage cosine</text><text x="404" y="216">picks each passage's 3 nearest: the edges</text><text x="404" y="234">after that, the cosine is thrown away</text>
+          <g class="s-ink" stroke-width="1.5" marker-end="url(#ar)"><line x1="662" y1="48" x2="698" y2="100"/><line x1="662" y1="125" x2="698" y2="125"/><line x1="662" y1="210" x2="698" y2="152"/></g>
+          <rect x="700" y="80" width="114" height="90" rx="5" class="f-bg" stroke="var(--m-gnn)" stroke-width="2"/><text x="757" y="116" text-anchor="middle" class="t-strong">GNN</text><text x="757" y="134" text-anchor="middle" class="t-small">the only part</text><text x="757" y="147" text-anchor="middle" class="t-small">we train</text>
+          <line x1="757" y1="170" x2="757" y2="200" class="s-ink" stroke-width="1.5" marker-end="url(#ar)"/><text x="757" y="218" text-anchor="middle" class="t-strong">one score</text><text x="757" y="234" text-anchor="middle">per passage</text>
+        </svg>
+        </div>
+        <figcaption>Two passages are neighbours when either is among the three that BGE finds most similar to the other. The question and the gold labels play no part in choosing edges.</figcaption>
+      </figure>
+      <div class="tbl"><table>
+        <thead><tr><th>What we are assuming</th><th>Used for</th><th>Full MuSiQue run, dev</th></tr></thead>
+        <tbody>
+          <tr><td>Similar passages stand in for related passages.</td><td>Edges</td><td>3.1% of edges join two gold passages</td></tr>
+          <tr><td>The gold passages of one question are similar enough to link to each other.</td><td>Edges</td><td>All linked in 60% of questions, none linked in 17%</td></tr>
+          <tr><td>A passage similar to the question is more likely to be gold.</td><td>The cosine on each node</td><td>Ranking by that cosine alone: 39.5% all_gold@5</td></tr>
+          <tr><td>BGE stays fixed. Training the GNN changes neither the vectors nor the edges.</td><td>Everything</td><td>A different embedder would change all three inputs at once</td></tr>
+        </tbody>
+      </table></div>
+      <p class="cap">The last column is from the full MuSiQue run (2,417 dev questions), not the small run behind the interactive figures.</p>
+    </div>
+  </div>
+
+  <div class="exhibit">
+    <div class="note">
+      <h3>Build the graph</h3>
+      <p>Every passage links to its <strong>k most similar passages</strong> by embedding cosine. A link counts in both directions, so a passage can end up with more than k neighbours. Our setting is k = 3.</p>
+      <p>Gold labels are never used to choose edges, and the question is not a node. Nearby dots are similar passages.</p>
+      <p>Drag k and watch the trained GNN re-rank. At k = 0 no passage can hear another.</p>
+    </div>
+    <figure class="fig">
+      <div class="controls">
+        <label for="knn-k">Neighbours k <input type="range" id="knn-k" min="0" max="6" value="3"> <output id="knn-out">3</output></label>
+      </div>
+      <div class="split">
+        <div id="g-build"></div>
+        <div class="mini" id="g-build-list"></div>
+      </div>
+      <div class="readout" id="g-build-readout"></div>
+      <div class="legend"><span><span class="chip gold" style="width:1.1rem;height:1.1rem"></span> gold</span><span><span class="ln" style="border-color:var(--gold);border-top-width:3px"></span> edge between two gold passages</span><span><span class="chip" style="width:1.1rem;height:1.1rem;border-color:var(--ink);border-width:2.5px"></span> in the GNN's top 5</span></div>
+      <figcaption>Hover a passage to see the neighbours it picked. The model's weights were trained at k = 3, so other settings show what the same weights do on a different graph.</figcaption>
+    </figure>
+  </div>
+
+  <div class="exhibit">
+    <div class="note">
+      <h3>What a node holds</h3>
+      <p>Each node starts as 769 numbers: the passage's embedding, plus one number for how similar the passage is to the question.</p>
+      <p>That last number is the only place the question enters the GNN. The hybrid appends a second one, the cross-encoder's raw score.</p>
+    </div>
+    <figure class="fig">
+      <div class="scroll-x">
+      <svg viewBox="0 0 720 118" role="img" aria-label="A node's input: 768 numbers of passage embedding, one number for cosine similarity to the question, and for the hybrid one more number, the cross-encoder score.">
+        <rect x="6" y="20" width="520" height="34" rx="3" class="f-bg" stroke="var(--m-gnn)" stroke-width="2"/>
+        <g stroke="var(--m-gnn)" opacity=".35"><line x1="32" y1="20" x2="32" y2="54"/><line x1="58" y1="20" x2="58" y2="54"/><line x1="84" y1="20" x2="84" y2="54"/><line x1="110" y1="20" x2="110" y2="54"/><line x1="448" y1="20" x2="448" y2="54"/><line x1="474" y1="20" x2="474" y2="54"/><line x1="500" y1="20" x2="500" y2="54"/></g>
+        <text x="266" y="42" text-anchor="middle" class="t-strong">passage embedding · 768 numbers</text>
+        <rect x="532" y="20" width="56" height="34" rx="3" fill="var(--m-cos)"/>
+        <rect x="594" y="20" width="56" height="34" rx="3" class="f-bg" stroke="var(--m-ce)" stroke-width="2" stroke-dasharray="5 3"/>
+        <line x1="560" y1="54" x2="560" y2="72" class="s-ink3"/><text x="560" y="86" text-anchor="middle">cosine to</text><text x="560" y="101" text-anchor="middle">the question</text>
+        <line x1="622" y1="54" x2="622" y2="72" class="s-ink3"/><text x="660" y="86" text-anchor="middle">cross-encoder score</text><text x="660" y="101" text-anchor="middle">(hybrid only)</text>
+        <text x="6" y="86">BGE-base, unit length</text><text x="6" y="101" class="t-small">same vectors the cosine baseline uses</text>
+      </svg>
+      </div>
+      <figcaption>GNN input is 769 wide, hybrid input is 770 wide. Everything else about the two models is identical.</figcaption>
+    </figure>
+  </div>
+
+  <div class="exhibit">
+    <div class="note">
+      <h3>Who listens to whom</h3>
+      <p>In a graph attention layer, each passage rebuilds its own representation as a weighted mix of itself and its neighbours. The weights are learned.</p>
+      <p>Select a passage. Edge thickness shows how much attention it pays to each neighbour in the trained model's first layer, averaged over the four heads.</p>
+    </div>
+    <figure class="fig">
+      <div class="split">
+        <div id="g-att"></div>
+        <div class="mini" id="g-att-list"></div>
+      </div>
+      <figcaption>Attention weights are computed in your browser from the trained weights of the small local run, on the k = 3 graph.</figcaption>
+    </figure>
+  </div>
+
+  <div class="exhibit">
+    <div class="note">
+      <h3>The network and how it learns</h3>
+      <p>Two attention layers. The first mixes neighbours into a 256-number state per passage. The second mixes again and outputs one score.</p>
+      <p>Two layers means a passage can be influenced by passages up to two edges away.</p>
+      <p>Training asks one question of every passage: is it gold? The best epoch is the one with the highest all_gold@5 on validation. Dev is never used for selection.</p>
+    </div>
+    <div class="plain">
+      <figure class="fig">
+        <div class="scroll-x">
+        <svg viewBox="0 0 760 130" role="img" aria-label="Network: node features go through a graph attention layer with four heads of 64 units, then ReLU and dropout, then a second attention layer with one head that outputs one score per passage.">
+          <rect x="6" y="34" width="108" height="56" rx="5" class="f-bg s-ink3"/><text x="60" y="58" text-anchor="middle" class="t-strong">Node features</text><text x="60" y="76" text-anchor="middle" class="t-mono">N × 769</text>
+          <line x1="114" y1="62" x2="150" y2="62" class="s-ink" stroke-width="1.5" marker-end="url(#ar)"/>
+          <rect x="152" y="24" width="150" height="76" rx="5" class="f-bg" stroke="var(--m-gnn)" stroke-width="2"/><text x="227" y="50" text-anchor="middle" class="t-strong">Attention layer 1</text><text x="227" y="68" text-anchor="middle" class="t-mono">4 heads × 64</text><text x="227" y="86" text-anchor="middle" class="t-small">mix with neighbours</text>
+          <line x1="302" y1="62" x2="338" y2="62" class="s-ink" stroke-width="1.5" marker-end="url(#ar)"/>
+          <rect x="340" y="34" width="96" height="56" rx="5" class="f-bg s-ink3"/><text x="388" y="58" text-anchor="middle" class="t-strong">ReLU</text><text x="388" y="76" text-anchor="middle" class="t-mono">dropout 0.1</text>
+          <line x1="436" y1="62" x2="472" y2="62" class="s-ink" stroke-width="1.5" marker-end="url(#ar)"/>
+          <rect x="474" y="24" width="150" height="76" rx="5" class="f-bg" stroke="var(--m-gnn)" stroke-width="2"/><text x="549" y="50" text-anchor="middle" class="t-strong">Attention layer 2</text><text x="549" y="68" text-anchor="middle" class="t-mono">1 head × 1</text><text x="549" y="86" text-anchor="middle" class="t-small">mix again</text>
+          <line x1="624" y1="62" x2="660" y2="62" class="s-ink" stroke-width="1.5" marker-end="url(#ar)"/>
+          <text x="666" y="58" class="t-strong">One score</text><text x="666" y="76">per passage</text>
+          <text x="6" y="122" class="t-small">Each layer also lets a node attend to itself, so an isolated passage keeps its own information.</text>
+        </svg>
+        </div>
+      </figure>
+      <div class="tbl"><table>
+        <thead><tr><th></th><th>GNN and hybrid</th><th>Cross-encoder</th></tr></thead>
+        <tbody>
+          <tr><td>Training example</td><td>One question's whole graph</td><td>One question-passage pair</td></tr>
+          <tr><td>Target</td><td colspan="2">Is this passage gold? Binary cross-entropy on every candidate, unweighted</td></tr>
+          <tr><td>Optimiser</td><td>AdamW, learning rate 1e-3, 32 graphs per batch</td><td>AdamW, learning rate 2e-5, 16 pairs per batch</td></tr>
+          <tr><td>What trains</td><td>The two attention layers only. Embeddings and cross-encoder scores are frozen.</td><td>The whole transformer</td></tr>
+          <tr><td>Model selection</td><td colspan="2">Best validation all_gold@5, ties broken by recall@5</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </div>
+
+  <div class="exhibit">
+    <div class="note">
+      <div class="eyebrow">Exact Specification</div>
+      <h3>Under the hood: data structures and equations</h3>
+      <p>The diagram above shows only the node matrix <code>x</code> flowing left to right. In code (<code>graph.py</code>, <code>gnn.py</code>), every question is a <strong>pair of separate tensors</strong> — <code>Data(x, edge_index)</code> — passed into both GAT layers.</p>
+      <p>Edges are <strong>not</strong> stored inside a node's feature vector (bidirectional kNN gives nodes different degrees, so a neighbor list wouldn't fit a fixed-width row). Instead, <code>edge_index</code> is a sparse <strong>attention mask</strong> specifying which pairs <code>(j, i)</code> are allowed to mix.</p>
+      <p>Passage-to-passage cosines are used only to choose which pairs enter <code>edge_index</code>, then discarded.</p>
+    </div>
+    <div class="plain" style="display:grid;gap:1rem">
+      <div class="tbl"><table>
+        <thead><tr><th>Tensor</th><th>Shape / Type</th><th>Contents (one question with N passages)</th></tr></thead>
+        <tbody>
+          <tr><td class="mono"><strong>x</strong></td><td class="mono">[N, 769] float32<br><span class="cap">[N, 770] hybrid</span></td><td>Row <em>i</em> is <code>[v<sub>i</sub>, cos(v<sub>i</sub>, v<sub>Q</sub>)]</code>: unit-normalized 768-d BGE passage vector plus its cosine <em>similarity</em> to the question (higher = closer). Hybrid appends the frozen CE logit <code>s<sub>i</sub><sup>CE</sup></code>.</td></tr>
+          <tr><td class="mono"><strong>edge_index</strong></td><td class="mono">[2, E] int64</td><td>Sparse list of directed index pairs <code>(sender j, receiver i)</code> from bidirectional top-<em>k</em> passage cosine kNN (no self-loops stored; <code>GATConv</code> adds <code>(i, i)</code> internally). Carries <strong>no edge weights</strong>.</td></tr>
+          <tr><td class="mono"><strong>y</strong></td><td class="mono">[N] float32</td><td>Binary gold labels (<code>0</code> or <code>1</code>). Attached <strong>only</strong> during training for BCE loss; never passed at inference.</td></tr>
+        </tbody>
+      </table></div>
+
+      <figure class="fig" style="padding:1rem 1.2rem">
+        <div class="eyebrow" style="margin-bottom:.4rem">What one GATConv head computes on (x, edge_index)</div>
+        <div style="display:grid;gap:.55rem;font-size:.92rem;line-height:1.5">
+          <div><strong>1. Learned linear projection</strong> (shared across every node and question; <code>W ∈ ℝ<sup>d×769</sup></code>):<br>
+            <code class="mono">h<sub>i</sub> = W x<sub>i</sub></code> <span class="cap"> &nbsp;· Layer 1: 4 heads × d=64 → ~197k weights; Layer 2: 1 head × d=1</span></div>
+          <div><strong>2. Masked attention weights</strong> (learned <code>a<sub>src</sub>, a<sub>dst</sub> ∈ ℝ<sup>d</sup></code>; non-neighbors set to <code>−∞</code>):<br>
+            <code class="mono">e<sub>ji</sub> = LeakyReLU(a<sub>src</sub><sup>⊤</sup> h<sub>j</sub> + a<sub>dst</sub><sup>⊤</sup> h<sub>i</sub>)</code> &nbsp;for&nbsp; <code>j ∈ N(i) ∪ {i}</code>, &nbsp;<code>−∞</code> otherwise<br>
+            <code class="mono">α<sub>ji</sub> = exp(e<sub>ji</sub>) / ∑<sub>k ∈ N(i)∪{i}</sub> exp(e<sub>ki</sub>)</code> <span class="cap"> &nbsp;· nonnegative, sums to 1 over i's closed neighborhood</span></div>
+          <div><strong>3. Convex combination + learned bias</strong> (replaces node <em>i</em>'s vector):<br>
+            <code class="mono">h<sub>i</sub>′ = ( ∑<sub>j ∈ N(i)∪{i}</sub> α<sub>ji</sub> h<sub>j</sub> ) + b</code></div>
+          <div style="border-top:1px solid var(--line);padding-top:.5rem"><strong>Full forward pass (<code>PassageGAT</code>):</strong><br>
+            <code class="mono">H<sup>(1)</sup> = Dropout(ReLU(Concat<sub>m=1..4</sub> GATConv<sub>1,m</sub>(x, edge_index)))</code> <span class="cap"> &nbsp;→ [N, 256]</span><br>
+            <code class="mono">logits = GATConv<sub>2</sub>(H<sup>(1)</sup>, edge_index).squeeze(-1)</code> <span class="cap"> &nbsp;→ [N] raw scores (sorted descending to rank)</span></div>
+        </div>
+      </figure>
+
+      <div class="tbl"><table>
+        <thead><tr><th>Equation property</th><th>Direct consequence in our experiments</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Empty <code>edge_index</code> (k = 0)</strong></td><td>Only self-loop <code>(i, i)</code> survives, so <code>α<sub>ii</sub> = 1</code> and <code>h<sub>i</sub>′ = W x<sub>i</sub> + b</code>. The GNN collapses to a 2-layer per-passage MLP (<code>gnn_k0</code>).</td></tr>
+          <tr><td><strong>Additive attention (GAT v1)</strong></td><td><code>a<sub>dst</sub><sup>⊤</sup> h<sub>i</sub></code> is constant across all incoming edges to <em>i</em> and cancels in softmax (static attention). Passages with identical closed neighborhoods get <strong>exact tied scores</strong> (39% of MuSiQue dev).</td></tr>
+          <tr><td><strong>Convex combination, no skip path</strong></td><td>Layer 2 outputs a convex combination of scalars over <code>N(i) ∪ {i}</code>. With ~4 of 5 gold edges pointing to distractors, unlinked gold passages collapse and sharp CE logits in Hybrid get blurred (removing edges recovers 91% of Hybrid's gap).</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </div>
+
+  <div class="caveat" data-caveat></div>
+</section>
+
+<!-- ============================ EXPERIMENTS ============================ -->
+<section class="view" id="v-experiments" hidden>
+  <div class="lede">
+    <h2>Full-data results and what they mean</h2>
+    <p>All three datasets are trained and evaluated on full dev sets (<strong>2,417</strong> MuSiQue · <strong>7,384</strong> HotpotQA · <strong>12,576</strong> 2Wiki), paired with Luke's RQ2 causal connectivity and RQ3 edge-noise analyses on MuSiQue.</p>
+  </div>
+
+  <div class="caveat" id="story-summary" style="border-left-color:var(--m-ce)">
+    <strong>The whole story in four takeaways (Poster Q&amp;A cheat sheet):</strong>
+    <ol style="margin:.45rem 0 0 1.2rem;display:grid;gap:.35rem">
+      <li><strong>RQ1 (Who wins?):</strong> Fine-tuned Cross-Encoder wins on every dataset (<strong>98.6%</strong> HotpotQA, <strong>99.5%</strong> 2Wiki, <strong>66.2%</strong> MuSiQue <code>all_gold@5</code>). Naive <code>k=3</code> GNN underperforms <code>GNN (no edges)</code> on all three, and Hybrid underperforms its own CE input.</li>
+      <li><strong>RQ2 (Does connectivity matter?):</strong> Yes — <em>causally</em>. Deleting the single gold↔gold edge on MuSiQue drops GNN rank by <strong>+2.34 positions</strong> (<code>58.3% → 39.3%</code>), while deleting a distractor edge helps it. The GNN genuinely uses gold bridges, but ~4 of 5 edges leaving a gold passage go to distractors, drowning out unlinked gold passages.</li>
+      <li><strong>RQ3 (Edge noise &amp; Hybrid collapse):</strong> Inserting random edges hurts both models. Random deletion hurts GNN slightly (<code>−1.4 pp</code>) but <strong>helps Hybrid (<code>+4.9 pp</code>)</strong>. Removing <strong>100% of passage edges</strong> from the trained Hybrid jumps it from <strong>47.8% → 64.6%</strong>, recovering <strong>91% of its gap to CE (66.2%)</strong>.</li>
+      <li><strong>Why it happened:</strong> Cosine-kNN graphs are noisy (only 3.1%–7.9% of edges are gold–gold), edges carry no cosine weights, and <code>GATConv</code> has no skip connection — so neighbor averaging blurs sharp CE logits (Hybrid) and drowns unlinked gold nodes (GNN).</li>
+    </ol>
+  </div>
+
+  <div class="exhibit">
+    <div class="note">
+      <div class="eyebrow">RQ1 · Full Dev Results</div>
+      <h3>Cross-encoder wins everywhere; edges hurt naive GAT</h3>
+      <p>Switch datasets to inspect full dev results. <code>all_gold@5</code> asks whether all gold passages land in the top 5; <code>all_gold@G</code> demands an exact top-<code>G</code> ranking with zero distractors.</p>
+      <p><strong>Why GNN (no edges) beats Cosine on HotpotQA &amp; 2Wiki but not MuSiQue:</strong> 59% (HotpotQA) and 68% (2Wiki) of dev gold passages also appear as gold in train, letting raw passage vectors memorize training passage distributions. MuSiQue has <strong>0%</strong> train–dev gold overlap (and a grouped 0%-overlap val split), making it the cleanest test of generalization.</p>
+    </div>
+    <div class="plain">
+      <div class="controls" style="margin-bottom:.75rem">
+        <div class="seg" role="group" aria-label="RQ1 dataset">
+          <button type="button" data-rq1-ds="musique" aria-pressed="true">MuSiQue (2,417)</button>
+          <button type="button" data-rq1-ds="hotpotqa" aria-pressed="false">HotpotQA (7,384)</button>
+          <button type="button" data-rq1-ds="2wiki" aria-pressed="false">2Wiki (12,576)</button>
+        </div>
+      </div>
+      <div class="tbl"><table id="metrics-table"></table></div>
+      <p class="cap" id="metrics-cap"></p>
+    </div>
+  </div>
+
+  <div class="exhibit">
+    <div class="note">
+      <div class="eyebrow">RQ2 · Connectivity Across Datasets</div>
+      <h3>Edges help linked MuSiQue chains, collapse when unlinked</h3>
+      <p>Every dev question is grouped by whether its gold passages form one connected component via gold-to-gold edges (<strong>all linked</strong>), have some gold edges (<strong>some linked</strong>), or share no gold edge (<strong>none linked</strong>).</p>
+      <p>On MuSiQue, edges <strong>help when all gold passages are linked</strong> (<code>52.1%</code> vs <code>48.7%</code>; 4-hop: <code>33.3%</code> vs <code>19.2%</code>), but collapse when unlinked (<code>16.0%</code> vs <code>39.6%</code>). On 10-passage HotpotQA/2Wiki graphs, <code>k=3</code> bidirectional edges connect ~half the graph and oversmooth everywhere.</p>
+    </div>
+    <figure class="fig">
+      <div class="controls">
+        <div class="seg" role="group" aria-label="RQ2 dataset">
+          <button type="button" data-rq2-ds="musique" aria-pressed="true">MuSiQue</button>
+          <button type="button" data-rq2-ds="hotpotqa" aria-pressed="false">HotpotQA</button>
+          <button type="button" data-rq2-ds="2wiki" aria-pressed="false">2Wiki</button>
+        </div>
+      </div>
+      <div id="conn-edge-bar"></div>
+      <div id="conn-chart"></div>
+      <div class="legend" id="conn-legend"></div>
+      <figcaption id="conn-cap"></figcaption>
+    </figure>
+  </div>
+
+  <div class="exhibit">
+    <div class="note">
+      <div class="eyebrow">RQ2 · Luke's Causal Tests (MuSiQue)</div>
+      <h3>Direct gold edges help GNN causally; sparser graphs beat k=3</h3>
+      <p><strong>Left (paired gold-edge deletion, n = 941):</strong> On 2-hop questions with a direct gold–gold edge, deleting that single gold edge drops GNN rank by <strong>+2.34 positions</strong> [95% CI: +2.13, +2.55] relative to deleting a distractor edge (<code>all_gold@5</code> falls <code>58.3% → 39.3%</code> vs rising to <code>62.6%</code>). On Hybrid, deleting either edge helps.</p>
+      <p><strong>Right (inference density sweep, k = 1..5):</strong> Holding the <code>k=3</code>-trained weights fixed, both models improve monotonically as graphs get sparser — GNN reaches <strong>40.4%</strong> at <code>k=1</code> (above Cosine's <code>39.5%</code>), and Hybrid rises to <strong>53.0%</strong>.</p>
+    </div>
+    <figure class="fig">
+      <div id="rq2-causal-chart"></div>
+      <figcaption>Luke's MuSiQue RQ2 notebook (<code>musique-full-v2</code>, commit <code>67f0d73</code>). Left: 5,000-sample question bootstrap; target passage chosen by GNN clean rank. Right: all 2,417 dev questions evaluated at each <code>k</code> with fixed weights.</figcaption>
+    </figure>
+  </div>
+
+  <div class="exhibit">
+    <div class="note">
+      <div class="eyebrow">RQ3 · Luke's Edge-Noise &amp; Edge-Removal Results (MuSiQue)</div>
+      <h3>Adding edges hurts both; removing all edges recovers 91% of Hybrid's gap</h3>
+      <p><strong>Top (10%–50% random edits, 5 seeds, n = 2,417):</strong> Inserting random edges degrades both GNN (<code>−4.6 pp</code>) and Hybrid (<code>−3.9 pp</code>). Deleting edges splits them: GNN slips slightly (<code>−1.4 pp</code>, losing useful bridges), while Hybrid <strong>gains +4.9 pp</strong> (shedding distractor noise).</p>
+      <p><strong>Bottom (0-edge diagnostic):</strong> Deleting 100% of passage-to-passage edges from the exact same <code>k=3</code>-trained Hybrid checkpoint jumps <code>all_gold@5</code> from <strong>47.8% → 64.6%</strong> (505 gained, 98 lost), closing <strong>91.3%</strong> of its gap to Cross-Encoder (<strong>66.2%</strong>). Message passing over noisy edges — not ignoring CE — caused the collapse.</p>
+    </div>
+    <figure class="fig">
+      <div id="noise-chart"></div>
+      <div class="legend" id="noise-legend"></div>
+      <div id="hybrid-gap-chart" style="margin-top:1rem"></div>
+      <figcaption id="noise-cap"></figcaption>
+    </figure>
+  </div>
+
+  <div class="exhibit">
+    <div class="note">
+      <div class="eyebrow">RQ3 · Interactive Sandbox</div>
+      <h3>Try corrupting one question's graph live</h3>
+      <p>Corrupt the selected worked example's graph in your browser to see how individual passage rankings react to edge deletion or insertion.</p>
+      <p>The cross-encoder never sees the graph, so its ranking cannot move.</p>
+    </div>
+    <figure class="fig">
+      <div class="controls">
+        <div class="seg" role="group" aria-label="Noise type"><button type="button" id="noise-del" aria-pressed="true">Delete edges</button><button type="button" id="noise-add" aria-pressed="false">Insert edges</button></div>
+        <label for="noise-rate">Share of edges <input type="range" id="noise-rate" min="0" max="50" step="10" value="30"> <output id="noise-out">30%</output></label>
+        <button type="button" class="btn" id="noise-resample">Draw again</button>
+      </div>
+      <div class="split">
+        <div id="g-noise"></div>
+        <div class="minis" id="g-noise-lists" style="grid-template-columns:minmax(0,1fr)"></div>
+      </div>
+      <div class="legend"><span><span class="ln" style="border-color:var(--noise);border-top-style:dashed"></span> deleted edge</span><span><span class="ln" style="border-color:var(--noise)"></span> inserted edge</span><span><span class="chip gold" style="width:1.1rem;height:1.1rem"></span> gold</span></div>
+      <figcaption>Interactive toy sandbox: runs the small-run in-browser GAT weights on the selected MuSiQue example. Full-run aggregate curves are shown above.</figcaption>
+    </figure>
+  </div>
+
+  <div class="exhibit">
+    <div class="note">
+      <h3>Caveats for Poster Q&amp;A &amp; Next Steps (Dec 15 Report)</h3>
+      <p>Honest limitations to state up front on the poster, plus what we can build in the two weeks before the final report.</p>
+    </div>
+    <div class="plain"><div class="tbl"><table>
+      <thead><tr><th>Item</th><th>Status / Takeaway</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Hybrid in-sample CE leak</strong> (Known Issue #1)</td><td>The frozen CE scored its own training questions (99.1% train vs 66.2% dev <code>all_gold@5</code>) before feeding Hybrid. Disclose on poster; fix via out-of-fold CE cross-fitting for the Dec 15 report.</td></tr>
+        <tr><td><strong>Unweighted edges &amp; no skip path</strong></td><td><code>GATConv</code> ignores passage-to-passage cosines, produces exact ties on identical neighborhoods (39% of MuSiQue dev), and averages away a node's own signal. Candidate fixes for the report: residual skip connection + edge cosine weights / entity-link graphs.</td></tr>
+        <tr><td><strong>Dataset gold-passage reuse</strong></td><td>HotpotQA (59%) and 2Wiki (68%) share gold passages between train and dev, inflating learned models relative to MuSiQue (0% overlap). MuSiQue's val leak was fixed via grouped splitting (v2).</td></tr>
+        <tr><td><strong>Single seed &amp; 1 CE epoch</strong></td><td>All full-run numbers are 1 seed (CE already hits 98.6% / 99.5% on HotpotQA / 2Wiki after 1 epoch).</td></tr>
+        <tr><td><strong>Answer generation (EM/F1)</strong></td><td>Not yet built; likely deferred to the Dec 15 report unless Justin ships generation code before Monday's freeze.</td></tr>
+      </tbody>
+    </table></div></div>
+  </div>
+</section>
+
+<!-- ============================ WORK PLAN ============================ -->
+<section class="view" id="v-plan" hidden>
+  <div class="lede">
+    <h2>Who does what, and when — as of Sunday 29 November</h2>
+    <p><strong>Poster due Wednesday 2 December, 10am.</strong> <strong>Final report due Tuesday 15 December.</strong> All three full training runs, MuSiQue RQ2/RQ3 notebooks, and the Canva poster layout/methods panels are complete.</p>
+  </div>
+
+  <div class="exhibit">
+    <div class="note">
+      <h3>Where we stand</h3>
+      <p><strong>Done:</strong> All merges, run script, MuSiQue v2 (val leak fixed), HotpotQA &amp; 2Wiki full runs uploaded to Drive, RQ2 &amp; RQ3 on MuSiQue (Luke), and poster layout/intro/methods (Bao).</p>
+      <p><strong>Next (Sun evening → Mon):</strong> Luke drops RQ2/RQ3 visuals &amp; interpretation into Canva (and optionally reruns on HotpotQA/2Wiki), Bao + team fill RQ1 results &amp; discussion panels, decide with Justin on answer generation.</p>
+      <p><strong>Tue 1 → Wed 2 10am:</strong> Everyone reviews, polishes, exports, and submits the poster. Two weeks after for the Dec 15 report.</p>
+    </div>
+    <div class="plain"><div class="tbl"><table>
+      <thead><tr><th>When</th><th>Andrew</th><th>Luke</th><th>Bao</th><th>Justin</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Sat 28</strong><br><span class="pill done">done</span></td><td>Merges, run script, MuSiQue v1 &amp; v2 (fixed val leak), uploaded to Drive. <span class="mono">I1–I3 M1–M4</span></td><td>RQ2 &amp; RQ3 code and full MuSiQue notebooks + poster figures on Drive. <span class="mono">Q1–Q4</span></td><td>Poster layout, intro, background, methods &amp; diagrams on Canva. <span class="mono">P1</span></td><td>Pending status check on answer gen / cases.</td></tr>
+        <tr><td><strong>Sun 29</strong><br><span class="pill done">runs done</span></td><td>HotpotQA &amp; 2Wiki finished, RQ2 tables, analysis figures, PR #5, Drive upload. <span class="mono">O1–O3</span></td><td>Add RQ2/RQ3 visuals &amp; writeup to Canva; optional HotpotQA/2Wiki rerun. <span class="mono">Q5</span></td><td>Add RQ1 results &amp; discussion to Canva. <span class="mono">P2</span></td><td>Confirm whether EM/F1 stays for poster or moves to Dec 15 report. <span class="mono">G1 G2 C1</span></td></tr>
+        <tr><td><strong>Mon 30</strong></td><td colspan="4">Results freeze at noon. Add HotpotQA/2Wiki panels to poster <span class="mono">P3</span>. Everyone reviews the full Canva poster.</td></tr>
+        <tr><td><strong>Tue 1</strong></td><td colspan="4">Final review, polish, export PDF by evening. <span class="mono">P4</span></td></tr>
+        <tr><td><strong>Wed 2</strong><br>10am</td><td colspan="4"><strong>Poster due.</strong></td></tr>
+        <tr><td><strong>By Tue 15 Dec</strong></td><td colspan="4"><strong>Final report due:</strong> method, data, related work, results, discussion, and any follow-up fixes (out-of-fold hybrid, skip/edge-weight ablations, answer EM/F1). <span class="mono">W1 W2 W3</span></td></tr>
+      </tbody>
+    </table></div></div>
+  </div>
+
+  <div class="exhibit">
+    <div class="note">
+      <h3>Remaining schedule, computed</h3>
+      <p>Completed items (<span class="mono">I1–I3, M1–M4, O1–O3, Q1–Q4, P1</span>) are marked <strong>✓ done</strong> and take 0 remaining hours. <strong>Solid bars are the critical path</strong> to the poster; dotted tails show slack.</p>
+      <p>Uncheck "Answer generation in scope" to see the poster-only timeline if EM/F1 moves to the Dec 15 report.</p>
+    </div>
+    <figure class="fig">
+      <div class="controls">
+        <label for="plan-all"><input type="checkbox" id="plan-all" checked> HotpotQA and 2Wiki on the poster</label>
+        <label for="plan-gen"><input type="checkbox" id="plan-gen"> Answer generation before poster</label>
+        <label for="plan-fix"><input type="checkbox" id="plan-fix"> Method-fix runs before poster</label>
+      </div>
+      <div class="readout" id="plan-readout"></div>
+      <div class="scroll-x" id="plan-gantt"></div>
+      <div class="legend"><span><svg width="26" height="10"><rect class="gbar crit" width="26" height="10" rx="2"/></svg> critical</span><span><svg width="26" height="10"><rect class="gbar" width="26" height="10" rx="2"/></svg> has slack</span><span><span class="ln" style="border-top-style:dotted"></span> slack</span><span><span class="ln" style="border-color:var(--ink);border-top-style:dashed"></span> poster ready</span></div>
+      <figcaption id="plan-cap"></figcaption>
+    </figure>
+  </div>
+
+  <div class="exhibit">
+    <div class="note">
+      <h3>Every item, by person</h3>
+      <p><strong>Hands-on</strong> is a person's time; <strong>Machine</strong> is unattended compute. Completed items are struck/faded out.</p>
+    </div>
+    <div class="plain"><div class="tbl"><table id="plan-table"></table></div></div>
+  </div>
+
+  <div class="exhibit">
+    <div class="note">
+      <h3>Completed full runs (on Drive)</h3>
+      <p>All three datasets ran end-to-end on the M4 Pro laptop using <code>scripts/run_full.py</code>.</p>
+    </div>
+    <div class="plain"><div class="tbl"><table>
+      <thead><tr><th>Dataset</th><th>Folder on Drive</th><th>Splits (train / val / dev)</th><th class="num">Wall time</th><th class="num">CE all_gold@5</th></tr></thead>
+      <tbody>
+        <tr><td><strong>MuSiQue-Ans</strong></td><td class="mono">runs/musique-full-v2</td><td>18,012 / 1,926 / 2,417 (grouped val, 0% overlap)</td><td class="num">1.3 h*</td><td class="num">66.2%</td></tr>
+        <tr><td><strong>HotpotQA</strong></td><td class="mono">runs/hotpotqa-full-v1</td><td>81,166 / 9,019 / 7,384 (random val, 59% overlap)</td><td class="num">5.1 h</td><td class="num">98.6%</td></tr>
+        <tr><td><strong>2WikiMultiHopQA</strong></td><td class="mono">runs/2wiki-full-v1</td><td>150,708 / 16,746 / 12,576 (random val, 66% overlap)</td><td class="num">8.5 h</td><td class="num">99.5%</td></tr>
+      </tbody>
+    </table></div>
+    <p class="cap">*MuSiQue v2 reused BGE embeddings from v1 (original end-to-end was 1.9 h). Each folder includes dev scores for all 7 rerankers, checkpoints, embeddings, and <code>results/connectivity.md</code>.</p></div>
+  </div>
+
+  <div class="exhibit">
+    <div class="note">
+      <h3>Decisions &amp; status</h3>
+      <p>Current team posture heading into Monday's poster freeze.</p>
+    </div>
+    <div class="plain"><div class="tbl"><table>
+      <thead><tr><th>Decision</th><th>Status</th><th>Note</th></tr></thead>
+      <tbody>
+        <tr><td>All three datasets on the poster?</td><td><strong>Yes</strong></td><td>All three full runs are complete and uploaded to Drive.</td></tr>
+        <tr><td>Stick with current models for Wed Dec 2 poster?</td><td><strong>Yes</strong></td><td>Avoids thrashing before Wednesday; architectural fixes move to the Dec 15 report.</td></tr>
+        <tr><td>Keep answer generation (EM/F1) on the poster?</td><td><strong>Open (Justin)</strong></td><td>Can be moved to the Dec 15 report if not ready by Monday noon.</td></tr>
+        <tr><td>Report deadline &amp; ownership</td><td><strong>Due Tue 15 Dec</strong></td><td>Two full weeks after the poster; Justin drafts method/data/related work, everyone writes results &amp; edits.</td></tr>
+      </tbody>
+    </table></div></div>
+  </div>
+</section>
+
+</main>
+<div id="tip" hidden></div>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
