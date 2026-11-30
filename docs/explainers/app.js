@@ -1101,6 +1101,7 @@
     VIEWS.forEach(n => { $('#v-' + n).hidden = n !== v; });
     $('#example-bar').hidden = v === 'plan' || v === 'bridge';
     document.querySelectorAll('nav a').forEach(a => { if (a.getAttribute('href') === '#' + v) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    if (typeof window.renderMath === 'function') window.renderMath($('#v-' + v));
     window.scrollTo(0, 0);
   }
   window.addEventListener('hashchange', route);

@@ -5,6 +5,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Multi-Hop Reranking Explainers</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous" onload="window.renderMath && window.renderMath(document.body)"></script>
+<script>
+window.renderMath = function (root) {
+  if (typeof window.renderMathInElement !== 'function') return;
+  window.renderMathInElement(root || document.body, {
+    delimiters: [
+      { left: '$$', right: '$$', display: true },
+      { left: '\\(', right: '\\)', display: false }
+    ],
+    throwOnError: false,
+    ignoredTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code', 'svg']
+  });
+};
+window.addEventListener('DOMContentLoaded', function () { window.renderMath(document.body); });
+</script>
 <style>
 :root { color-scheme: light; }
 body { margin: 0; }
@@ -200,6 +217,13 @@ tr.crit td:first-child { font-weight: 700; }
 td.lane { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink3); padding-top: 1rem; }
 #tip { position: fixed; z-index: 20; pointer-events: none; background: var(--ink); color: var(--bg); font-size: 0.8rem; padding: 0.35rem 0.55rem; border-radius: 4px; max-width: 17rem; line-height: 1.35; }
 #tip b { font-weight: 600; }
+
+/* KaTeX typography polish */
+.katex { font-size: 1.02em; color: var(--ink); }
+.katex-display { margin: 0.45rem 0 0.55rem; overflow-x: auto; overflow-y: hidden; padding: 0.15rem 0; text-align: left; }
+.eq-block { display: grid; gap: 0.65rem; font-size: 0.92rem; line-height: 1.5; }
+.eq-step { display: flex; flex-direction: column; gap: 0.15rem; }
+.eq-step + .eq-step { border-top: 1px solid var(--line2); padding-top: 0.55rem; }
 
 /* BridgeGNN tab helpers */
 .gloss-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(15.5rem, 1fr)); gap: 0.8rem; }
@@ -649,36 +673,44 @@ td.lane { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.07em; t
     </div>
     <div class="plain" style="display:grid;gap:1rem">
       <div class="tbl"><table>
-        <thead><tr><th>Tensor</th><th>Shape / Type</th><th>Contents (one question with N passages)</th></tr></thead>
+        <thead><tr><th>Tensor</th><th>Shape / Type</th><th>Contents (one question with \(N\) passages)</th></tr></thead>
         <tbody>
-          <tr><td class="mono"><strong>x</strong></td><td class="mono">[N, 769] float32<br><span class="cap">[N, 770] hybrid</span></td><td>Row <em>i</em> is <code>[v<sub>i</sub>, cos(v<sub>i</sub>, v<sub>Q</sub>)]</code>: unit-normalized 768-d BGE passage vector plus its cosine <em>similarity</em> to the question (higher = closer). Hybrid appends the frozen CE logit <code>s<sub>i</sub><sup>CE</sup></code>.</td></tr>
-          <tr><td class="mono"><strong>edge_index</strong></td><td class="mono">[2, E] int64</td><td>Sparse list of directed index pairs <code>(sender j, receiver i)</code> from bidirectional top-<em>k</em> passage cosine kNN (no self-loops stored; <code>GATConv</code> adds <code>(i, i)</code> internally). Carries <strong>no edge weights</strong>.</td></tr>
-          <tr><td class="mono"><strong>y</strong></td><td class="mono">[N] float32</td><td>Binary gold labels (<code>0</code> or <code>1</code>). Attached <strong>only</strong> during training for BCE loss; never passed at inference.</td></tr>
+          <tr><td class="mono"><strong>x</strong></td><td>\(N \times 769\) <code>float32</code><br><span class="cap">\(N \times 770\) hybrid</span></td><td>Row \(i\) is \(\big[v_i,\; \cos(v_i, v_Q)\big]\): unit-normalized 768-d BGE passage vector plus its cosine <em>similarity</em> to the question (higher = closer). Hybrid appends the frozen CE logit \(s_i^{\text{CE}}\).</td></tr>
+          <tr><td class="mono"><strong>edge_index</strong></td><td>\(2 \times E\) <code>int64</code></td><td>Sparse list of directed index pairs \((j, i)\) (sender \(j \to\) receiver \(i\)) from bidirectional top-\(k\) passage cosine kNN (no self-loops stored; <code>GATConv</code> adds \((i, i)\) internally). Carries <strong>no edge weights</strong>.</td></tr>
+          <tr><td class="mono"><strong>y</strong></td><td>\(N\) <code>float32</code></td><td>Binary gold labels \(y_i \in \{0, 1\}\). Attached <strong>only</strong> during training for BCE loss; never passed at inference.</td></tr>
         </tbody>
       </table></div>
 
       <figure class="fig" style="padding:1rem 1.2rem">
-        <div class="eyebrow" style="margin-bottom:.4rem">What one GATConv head computes on (x, edge_index)</div>
-        <div style="display:grid;gap:.55rem;font-size:.92rem;line-height:1.5">
-          <div><strong>1. Learned linear projection</strong> (shared across every node and question; <code>W ∈ ℝ<sup>d×769</sup></code>):<br>
-            <code class="mono">h<sub>i</sub> = W x<sub>i</sub></code> <span class="cap"> &nbsp;· Layer 1: 4 heads × d=64 → ~197k weights; Layer 2: 1 head × d=1</span></div>
-          <div><strong>2. Masked attention weights</strong> (learned <code>a<sub>src</sub>, a<sub>dst</sub> ∈ ℝ<sup>d</sup></code>; non-neighbors set to <code>−∞</code>):<br>
-            <code class="mono">e<sub>ji</sub> = LeakyReLU(a<sub>src</sub><sup>⊤</sup> h<sub>j</sub> + a<sub>dst</sub><sup>⊤</sup> h<sub>i</sub>)</code> &nbsp;for&nbsp; <code>j ∈ N(i) ∪ {i}</code>, &nbsp;<code>−∞</code> otherwise<br>
-            <code class="mono">α<sub>ji</sub> = exp(e<sub>ji</sub>) / ∑<sub>k ∈ N(i)∪{i}</sub> exp(e<sub>ki</sub>)</code> <span class="cap"> &nbsp;· nonnegative, sums to 1 over i's closed neighborhood</span></div>
-          <div><strong>3. Convex combination + learned bias</strong> (replaces node <em>i</em>'s vector):<br>
-            <code class="mono">h<sub>i</sub>′ = ( ∑<sub>j ∈ N(i)∪{i}</sub> α<sub>ji</sub> h<sub>j</sub> ) + b</code></div>
-          <div style="border-top:1px solid var(--line);padding-top:.5rem"><strong>Full forward pass (<code>PassageGAT</code>):</strong><br>
-            <code class="mono">H<sup>(1)</sup> = Dropout(ReLU(Concat<sub>m=1..4</sub> GATConv<sub>1,m</sub>(x, edge_index)))</code> <span class="cap"> &nbsp;→ [N, 256]</span><br>
-            <code class="mono">logits = GATConv<sub>2</sub>(H<sup>(1)</sup>, edge_index).squeeze(-1)</code> <span class="cap"> &nbsp;→ [N] raw scores (sorted descending to rank)</span></div>
+        <div class="eyebrow" style="margin-bottom:.2rem">What one GATConv head computes on (x, edge_index)</div>
+        <div class="eq-block">
+          <div class="eq-step">
+            <div><strong>1. Learned linear projection</strong> <span class="cap">(shared across every node and question; Layer 1: 4 heads \(\times\, d=64 \approx 197\text{k}\) weights; Layer 2: 1 head \(\times\, d=1\))</span></div>
+            $$h_i = W x_i, \qquad W \in \mathbb{R}^{d \times 769}$$
+          </div>
+          <div class="eq-step">
+            <div><strong>2. Masked attention weights</strong> <span class="cap">(learned \(a_{\text{src}}, a_{\text{dst}} \in \mathbb{R}^d\); non-neighbors masked to \(-\infty\))</span></div>
+            $$e_{ji} = \begin{cases} \operatorname{LeakyReLU}\!\left(a_{\text{src}}^{\top} h_j + a_{\text{dst}}^{\top} h_i\right), & j \in \mathcal{N}(i) \cup \{i\}, \\ -\infty, & \text{otherwise}, \end{cases}$$
+            $$\alpha_{ji} = \frac{\exp(e_{ji})}{\sum_{k \in \mathcal{N}(i) \cup \{i\}} \exp(e_{ki})} \qquad \Big(\alpha_{ji} \ge 0,\; \sum_{j} \alpha_{ji} = 1\Big)$$
+          </div>
+          <div class="eq-step">
+            <div><strong>3. Convex combination + learned bias</strong> <span class="cap">(replaces node \(i\)'s representation)</span></div>
+            $$h_i' = \left(\sum_{j \in \mathcal{N}(i) \cup \{i\}} \alpha_{ji}\, h_j\right) + b$$
+          </div>
+          <div class="eq-step">
+            <div><strong>Full forward pass (<code>PassageGAT</code>)</strong> <span class="cap">(sorted descending by \(\hat{y}_i\) to rank)</span></div>
+            $$H^{(1)} = \operatorname{Dropout}\!\Big(\operatorname{ReLU}\!\Big(\operatorname{Concat}_{m=1}^{4} \operatorname{GATConv}_{1,m}(x, \text{edge\_index})\Big)\Big) \in \mathbb{R}^{N \times 256}$$
+            $$\hat{y} = \operatorname{GATConv}_2\!\left(H^{(1)}, \text{edge\_index}\right) \in \mathbb{R}^{N}$$
+          </div>
         </div>
       </figure>
 
       <div class="tbl"><table>
         <thead><tr><th>Equation property</th><th>Direct consequence in our experiments</th></tr></thead>
         <tbody>
-          <tr><td><strong>Empty <code>edge_index</code> (k = 0)</strong></td><td>Only self-loop <code>(i, i)</code> survives, so <code>α<sub>ii</sub> = 1</code> and <code>h<sub>i</sub>′ = W x<sub>i</sub> + b</code>. The GNN collapses to a 2-layer per-passage MLP (<code>gnn_k0</code>).</td></tr>
-          <tr><td><strong>Additive attention (GAT v1)</strong></td><td><code>a<sub>dst</sub><sup>⊤</sup> h<sub>i</sub></code> is constant across all incoming edges to <em>i</em> and cancels in softmax (static attention). Passages with identical closed neighborhoods get <strong>exact tied scores</strong> (39% of MuSiQue dev).</td></tr>
-          <tr><td><strong>Convex combination, no skip path</strong></td><td>Layer 2 outputs a convex combination of scalars over <code>N(i) ∪ {i}</code>. With ~4 of 5 gold edges pointing to distractors, unlinked gold passages collapse and sharp CE logits in Hybrid get blurred (removing edges recovers 91% of Hybrid's gap).</td></tr>
+          <tr><td><strong>Empty <code>edge_index</code> (\(k = 0\))</strong></td><td>Only self-loop \((i, i)\) survives, so \(\alpha_{ii} = 1\) and \(h_i' = W x_i + b\). The GNN collapses to a 2-layer per-passage MLP (<code>gnn_k0</code>).</td></tr>
+          <tr><td><strong>Additive attention (GAT v1)</strong></td><td>\(a_{\text{dst}}^{\top} h_i\) is constant across all incoming edges to \(i\) and cancels inside softmax (static attention). Passages with identical closed neighborhoods get <strong>exact tied scores</strong> (39% of MuSiQue dev).</td></tr>
+          <tr><td><strong>Convex combination, no skip path</strong></td><td>Layer 2 outputs a convex combination of scalars over \(\mathcal{N}(i) \cup \{i\}\). With ~4 of 5 gold edges pointing to distractors, unlinked gold passages collapse and sharp CE logits in Hybrid get blurred (removing edges recovers 91% of Hybrid's gap).</td></tr>
         </tbody>
       </table></div>
     </div>
@@ -870,15 +902,15 @@ td.lane { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.07em; t
         </div>
         <div class="gloss-card">
           <h4><span><code>LinearBridge</code> (19 params)</span><span class="pill">control</span></h4>
-          <p>A tiny 1-hop non-neural baseline: <code>own + Σ w·max(seed·edge)</code>. If multi-layer <code>BridgeGNN</code> beats it — especially on 3- and 4-hop questions — we know multi-hop neural message passing is doing real work beyond a simple 1-hop bonus.</p>
+          <p>A tiny 1-hop non-neural baseline: \(\hat{y}_j = \text{own}_j + \sum_c w_c \max_i (\text{seed}_i \cdot e_{i \to j, c})\). If multi-layer <code>BridgeGNN</code> beats it — especially on 3- and 4-hop questions — we know multi-hop neural message passing is doing real work beyond a simple 1-hop bonus.</p>
         </div>
         <div class="gloss-card">
           <h4><span>All / None Linked slices</span><span class="pill">RQ2</span></h4>
-          <p>Every model — old and new — is sliced by the <em>same</em> original <code>k=3</code> BGE cosine graph connectivity so numbers are strictly apples-to-apples. Note that a <code>none linked</code> question in BGE <code>k=3</code> may still have links in the dense or title/TF-IDF graph.</p>
+          <p>Every model — old and new — is sliced by the <em>same</em> original \(k=3\) BGE cosine graph connectivity so numbers are strictly apples-to-apples. Note that a <code>none linked</code> question in BGE \(k=3\) may still have links in the dense or title/TF-IDF graph.</p>
         </div>
         <div class="gloss-card">
           <h4><span><code>signed</code> vs. <code>nonneg</code> readout</span><span class="pill">skip</span></h4>
-          <p>Both start at the exact baseline at epoch 0 (<code>ŷ = own + g·Δ</code>, <code>g = 0</code>). <strong><code>nonneg</code></strong> forces <code>Δ ≥ 0</code> via softplus so the graph can only <em>promote</em> bridge passages and can never directly pull down an isolated gold passage.</p>
+          <p>Both start at the exact baseline at epoch 0 (\(\hat{y}_j = a \cdot \text{own}_j + b + g \cdot \Delta_j\) with \(g = 0\)). <strong><code>nonneg</code></strong> forces \(\Delta_j \ge 0\) via \(\operatorname{softplus}\) so the graph can only <em>promote</em> bridge passages and can never directly pull down an isolated gold passage.</p>
         </div>
       </div>
     </div>
@@ -891,9 +923,9 @@ td.lane { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.07em; t
       <h3>From <code>PassageGAT</code> to <code>BridgeGNN</code></h3>
       <p>Every change directly repairs a specific equation-level failure mode we found in <code>PassageGAT</code>:</p>
       <p><strong>1. Drop the 768 raw coordinates</strong> → stops training-passage memorization (cuts weights from 198k to 13k–20k).</p>
-      <p><strong>2. Dense directed <code>N×N</code> graph</strong> → 20 passages have only 380 pairs; no arbitrary <code>k=3</code> pruning.</p>
-      <p><strong>3. Directed bridge edge features</strong> → passage <code>i</code> mentioning <code>title(j)</code> has <strong>5.7× enrichment</strong> on CE-missed gold passages.</p>
-      <p><strong>4. Source-gated message passing</strong> → weak distractors stay quiet (<code>σ(g<sub>i</sub>) ≈ 0</code>); tested <code>max</code>, smooth-max (<code>lse</code>), <code>attn</code>, and <code>mean</code>.</p>
+      <p><strong>2. Dense directed \(N \times N\) graph</strong> → 20 passages have only 380 pairs; no arbitrary \(k=3\) pruning.</p>
+      <p><strong>3. Directed bridge edge features</strong> → passage \(i\) mentioning \(\text{title}(j)\) has <strong>5.7× enrichment</strong> on CE-missed gold passages.</p>
+      <p><strong>4. Source-gated message passing</strong> → weak distractors stay quiet (\(\sigma(w_g^{\top} h_i) \approx 0\)); tested <code>max</code>, smooth-max (<code>lse</code>), <code>attn</code>, and <code>mean</code>.</p>
       <p><strong>5. Zero-init score skip + ranking loss</strong> → epoch 0 is the exact baseline; trained with within-question pairwise / ListNet ranking loss.</p>
     </div>
     <div class="plain" style="display:grid;gap:1rem">
@@ -904,7 +936,7 @@ td.lane { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.07em; t
             <rect x="8" y="10" width="352" height="230" rx="6" class="f-bg s-line" stroke-width="1.5"/>
             <text x="22" y="32" class="t-mono t-small" style="fill:var(--noise)">OLD · PassageGAT (~198,000 weights)</text>
             <rect x="22" y="46" width="150" height="44" rx="4" class="f-surface s-ink3"/>
-            <text x="97" y="64" text-anchor="middle" class="t-strong">x ∈ ℝ^(N×769)</text>
+            <text x="97" y="64" text-anchor="middle" class="t-strong">Node matrix x [N × 769]</text>
             <text x="97" y="80" text-anchor="middle" class="t-small">raw 768-d (memorizes!)</text>
             <rect x="192" y="46" width="154" height="44" rx="4" class="f-surface s-ink3" stroke-dasharray="4 3"/>
             <text x="269" y="64" text-anchor="middle" class="t-strong">k=3 mask only</text>
@@ -928,22 +960,39 @@ td.lane { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.07em; t
             <text x="489" y="64" text-anchor="middle" class="t-strong">cos4 / CE4 (no 768-d)</text>
             <text x="489" y="80" text-anchor="middle" class="t-small">rotation-invariant stats</text>
             <rect x="580" y="46" width="158" height="44" rx="4" class="f-surface" style="stroke:var(--m-gnn)"/>
-            <text x="659" y="64" text-anchor="middle" class="t-strong">Dense E ∈ ℝ^(N×N×8)</text>
-            <text x="659" y="80" text-anchor="middle" class="t-small">BGE + title(i→j) + TF-IDF + ent</text>
+            <text x="659" y="64" text-anchor="middle" class="t-strong">Dense edges E [N × N × 8]</text>
+            <text x="659" y="80" text-anchor="middle" class="t-small">BGE + title + TF-IDF + entities</text>
             <line x1="489" y1="90" x2="564" y2="112" class="s-ink" stroke-width="1.4" marker-end="url(#ar)"/>
             <line x1="659" y1="90" x2="588" y2="112" class="s-ink" stroke-width="1.4" marker-end="url(#ar)"/>
             <rect x="460" y="114" width="278" height="52" rx="4" class="f-surface" style="stroke:var(--m-gnn)" stroke-width="1.5"/>
             <text x="599" y="135" text-anchor="middle" class="t-strong">L× BridgeLayer (source-gated + residual)</text>
-            <text x="599" y="152" text-anchor="middle" class="t-small">agg ∈ {max, lse, attn, mean} · LayerNorm · L=1..4</text>
+            <text x="599" y="152" text-anchor="middle" class="t-small">max / lse / attn / mean · LayerNorm · L = 1..4</text>
             <!-- Skip connection arc on the left side -->
             <path d="M430,90 L430,208 L472,208" fill="none" style="stroke:var(--gold)" stroke-width="2.4" marker-end="url(#ar)"/>
             <text x="436" y="152" class="t-mono t-small" style="fill:var(--gold)">own</text>
             <line x1="599" y1="166" x2="599" y2="188" class="s-ink" stroke-width="1.4" marker-end="url(#ar)"/>
             <rect x="476" y="190" width="262" height="36" rx="4" class="f-surface s-ink"/>
-            <text x="607" y="212" text-anchor="middle" class="t-mono">a·own + b + g·Δ → ListNet / Pairwise</text>
+            <text x="607" y="212" text-anchor="middle" class="t-mono">skip + gated residual → ranking loss</text>
           </svg>
         </div>
-        <figcaption><strong>Exact layer math:</strong> Each directed edge <code>i → j</code> computes <code>m<sub>i→j</sub> = GELU(W<sub>s</sub>h<sub>i</sub> + W<sub>d</sub>h<sub>j</sub> + MLP(e<sub>i→j</sub>)) · σ(w<sub>g</sub><sup>⊤</sup>h<sub>i</sub>)</code>, aggregates over all valid senders <code>i ≠ j</code> via <code>max</code> / Boltzmann smooth-max (<code>lse</code>) / edge-biased multi-head <code>attn</code> / <code>mean</code>, and updates <code>h<sub>j</sub> ← LayerNorm(h<sub>j</sub> + MLP([h<sub>j</sub>, agg<sub>j</sub>]))</code>. Score gate <code>g</code> initializes at <code>0</code> so epoch 0 is identically the baseline.</figcaption>
+      </figure>
+
+      <figure class="fig" style="padding:1rem 1.2rem">
+        <div class="eyebrow" style="margin-bottom:.2rem">Exact BridgeGNN layer and readout equations</div>
+        <div class="eq-block">
+          <div class="eq-step">
+            <div><strong>1. Source-gated directed message</strong> <span class="cap">(for every valid pair \(i \neq j\), using 8-channel directed edge \(e_{i \to j}\))</span></div>
+            $$m_{i \to j}^{(\ell)} = \operatorname{GELU}\!\Big(W_s h_i^{(\ell-1)} + W_d h_j^{(\ell-1)} + \operatorname{MLP}(e_{i \to j})\Big) \cdot \sigma\!\left(w_g^{\top} h_i^{(\ell-1)}\right)$$
+          </div>
+          <div class="eq-step">
+            <div><strong>2. Aggregation &amp; residual state update</strong> <span class="cap">(over all incoming senders \(i \neq j\); \(\bigoplus \in \{\max,\; \operatorname{lse},\; \operatorname{attn},\; \operatorname{mean}\}\))</span></div>
+            $$\operatorname{agg}_j^{(\ell)} = \bigoplus_{i \neq j}\, m_{i \to j}^{(\ell)}, \qquad h_j^{(\ell)} = \operatorname{LayerNorm}\!\Big(h_j^{(\ell-1)} + \operatorname{MLP}\!\big([h_j^{(\ell-1)},\, \operatorname{agg}_j^{(\ell)}]\big)\Big)$$
+          </div>
+          <div class="eq-step">
+            <div><strong>3. Zero-initialized score skip readout</strong> <span class="cap">(initialized at \(a = 1,\, b = 0,\, g = 0\) so epoch 0 is identically the baseline)</span></div>
+            $$\hat{y}_j = a \cdot \text{own}_j + b + g \cdot \Delta_j, \qquad \Delta_j = \begin{cases} w_{\text{out}}^{\top} h_j^{(L)} & (\texttt{signed}) \\ \operatorname{softplus}(w_{\text{out}}^{\top} h_j^{(L)} - 1) \ge 0 & (\texttt{nonneg}, \text{ with } \operatorname{softplus}(g)) \end{cases}$$
+          </div>
+        </div>
       </figure>
 
       <figure class="fig">
