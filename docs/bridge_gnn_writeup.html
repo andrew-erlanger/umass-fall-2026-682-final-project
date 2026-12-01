@@ -321,7 +321,11 @@ svg text.t-small { font-size: 10px; fill: var(--ink3); }
           <div><div class="piece-num">Piece 2.1</div><h3>Rotation-Invariant Node Features (<code>node_x</code> &amp; <code>own</code>)</h3></div>
           <span class="pill">Replaces raw 768-d vectors</span>
         </div>
-        <p>Instead of handing the network 768 raw BGE coordinates per passage, we compress each passage's question-relevance into <strong>within-question relative statistics</strong> of its scalar relevance score \(s_i\) (either BGE cosine \(\cos(v_i, v_Q)\) in Standalone mode, or the frozen Cross-Encoder logit \(s_i^{\text{CE}}\) in Hybrid mode). Optionally, we also ablate adding question-to-passage lexical cues (<code>q_title_hit</code> and <code>q_tfidf</code>).</p>
+        <p>Instead of handing the network 768 raw BGE coordinates per passage, we build <strong>two separate per-passage tensors</strong> from each passage's single-passage relevance score:</p>
+        <ol>
+          <li><code>node_x</code> — a 4-dimensional vector of <strong>within-question relative statistics</strong> that enters the GNN message-passing layers (<code>in_proj</code> \(\to\) <code>BridgeLayer</code>).</li>
+          <li><code>own</code> — a single scalar baseline score per passage that <strong>bypasses the GNN completely</strong> and travels along the outer residual skip connection to the final readout (<a href="#p6">Piece 2.6</a>): \(\hat{y}_i = a \cdot \text{own}_i + b + g \cdot \Delta_i\) (initialized at \(a=1, b=0, g=0\)). That way, epoch 0 is identically the single-passage baseline, and the graph layers only learn the correction \(\Delta_i\).</li>
+        </ol>
 
         <div class="figbox">
           <svg viewBox="0 0 740 165" role="img" aria-label="Unit sphere rotation invariance and within-question 4-feature summary replacing 768 raw coordinates">
@@ -356,7 +360,8 @@ svg text.t-small { font-size: 10px; fill: var(--ink3); }
             <rect x="408" y="114" width="102" height="28" rx="3" fill="var(--green)" opacity="0.16" stroke="var(--green)"/>
             <text x="459" y="132" text-anchor="middle" class="t-mono t-small">s_i - mean(s)</text>
             <rect x="518" y="114" width="100" height="28" rx="3" fill="var(--gold)" opacity="0.24" stroke="var(--gold)"/>
-            <text x="568" y="132" text-anchor="middle" class="t-mono t-small" style="font-weight:600">z-score z_i</text>
+            <text x="568" y="126" text-anchor="middle" class="t-mono t-small" style="font-weight:600">z-score z_i(s)</text>
+            <text x="568" y="138" text-anchor="middle" class="t-small" style="fill:var(--gold-ink)">skip own_i (cos)</text>
             <rect x="626" y="114" width="94" height="28" rx="3" fill="var(--green)" opacity="0.16" stroke="var(--green)"/>
             <text x="673" y="132" text-anchor="middle" class="t-mono t-small">s_i - max(s)</text>
           </svg>
@@ -365,14 +370,17 @@ svg text.t-small { font-size: 10px; fill: var(--ink3); }
 
         <div class="formal">
           <div class="formal-lbl">Data Structure &amp; Equations</div>
-          <p>For a batch of \(B\) questions padded to \(N_{\max}\) passages (\(N_{\max} = 20\) on MuSiQue, \(10\) on HotpotQA/2Wiki), we store a boolean validity mask \(M \in \{0, 1\}^{B \times N_{\max}}\) alongside:</p>
-          $$\mu_q = \frac{1}{N_q}\sum_{i=1}^{N_q} s_i, \qquad \sigma_q = \sqrt{\frac{1}{N_q}\sum_{i=1}^{N_q}(s_i - \mu_q)^2 + \varepsilon}, \qquad z_i = \frac{s_i - \mu_q}{\sigma_q}, \qquad \text{gap}_i = s_i - \max_{1 \le k \le N_q} s_k$$
-          $$\text{stats}_4(s)_i = \big[\, s_i,\;\; s_i - \mu_q,\;\; z_i,\;\; \text{gap}_i \,\big] \in \mathbb{R}^4$$
+          <p>For a question \(q\) with \(N_q\) valid passages (padded to \(N_{\max}\) in a batch of \(B\) questions with boolean validity mask \(M \in \{0, 1\}^{B \times N_{\max}}\)), define the per-passage question-to-passage cosine vector \(c \in \mathbb{R}^{N_q}\) with entries \(c_i = \cos(v_i, v_Q) = v_i^{\top} v_Q\), and (in Hybrid mode) the frozen Cross-Encoder logit vector \(s^{\text{CE}} \in \mathbb{R}^{N_q}\). For <em>any</em> per-passage score vector \(s = (s_1, \dots, s_{N_q})\), define its within-question statistics:</p>
+          $$\mu_q(s) = \frac{1}{N_q}\sum_{i=1}^{N_q} s_i, \qquad \sigma_q(s) = \sqrt{\frac{1}{N_q}\sum_{i=1}^{N_q}\big(s_i - \mu_q(s)\big)^2 + \varepsilon}, \qquad z_i(s) = \frac{s_i - \mu_q(s)}{\sigma_q(s)}, \qquad \text{gap}_i(s) = s_i - \max_{1 \le k \le N_q} s_k$$
+          $$\text{stats}_4(s)_i = \big[\, s_i,\;\; s_i - \mu_q(s),\;\; z_i(s),\;\; \text{gap}_i(s) \,\big] \in \mathbb{R}^4$$
           <ul>
-            <li><strong>Standalone node input:</strong> <code>node_x</code> \(\in \mathbb{R}^{B \times N \times 4} = \text{stats}_4(\cos(v, v_Q))\), skip baseline <code>own</code> \(= z(\cos) \in \mathbb{R}^{B \times N}\).</li>
-            <li><strong>Hybrid node input:</strong> <code>node_x</code> \(\in \mathbb{R}^{B \times N \times 4} = \text{stats}_4(s^{\text{CE}})\) (or \(8\text{-d}\) when concatenated with \(\text{stats}_4(\cos)\)), skip baseline <code>own</code> \(= s^{\text{CE}} \in \mathbb{R}^{B \times N}\).</li>
-            <li><strong>Optional <code>q_lex</code> (+3 dims):</strong> exact question-mentions-title indicator \(\mathbb{I}[\text{clean\_title}(p_i) \subseteq Q]\), plus raw and z-scored within-question TF-IDF similarity between \(Q\) and \(p_i\).</li>
+            <li><strong>Standalone mode (no CE):</strong> <code>node_x</code> \(_i = \text{stats}_4(c)_i \in \mathbb{R}^4\), and the skip-connection scalar is
+              $$\text{own}_i = z_i(c) = \frac{\cos(v_i, v_Q) - \mu_q(c)}{\sigma_q(c)} \in \mathbb{R}.$$
+              <em>Why z-score \(c\) for <code>own</code>?</em> Because subtracting \(\mu_q(c)\) and dividing by \(\sigma_q(c) > 0\) is a strictly monotone affine transform within question \(q\), so \(z_i(c)\) produces the <strong>exact same baseline ranking</strong> as raw \(\cos(v_i, v_Q)\), while stretching BGE's narrow cosine range (typically \([0.45, 0.72]\), \(\sigma \approx 0.06\)) onto a unit-variance logit scale matching the ranking loss and graph residual \(\Delta_i\).</li>
+            <li><strong>Hybrid mode (with CE):</strong> <code>node_x</code> \(_i = \text{stats}_4(s^{\text{CE}})_i \in \mathbb{R}^4\) (or \(8\text{-d}\) when concatenated with \(\text{stats}_4(c)_i\)), and the skip-connection scalar is \(\text{own}_i = s_i^{\text{CE}} \in \mathbb{R}\) directly (already on a well-spread logit scale).</li>
+            <li><strong>Optional <code>q_lex</code> (+3 dims into <code>node_x</code>):</strong> exact question-mentions-title indicator \(\mathbb{I}[\text{clean\_title}(p_i) \subseteq Q]\), plus raw and z-scored within-question TF-IDF similarity between \(Q\) and \(p_i\).</li>
           </ul>
+          <p>Batched shapes: <code>node_x</code> \(\in \mathbb{R}^{B \times N_{\max} \times D_{\text{in}}}\) (enters <code>in_proj</code>) and <code>own</code> \(\in \mathbb{R}^{B \times N_{\max}}\) (bypasses all graph layers straight to the readout \(\hat{y}_i = a \cdot \text{own}_i + b + g \cdot \Delta_i\) in <a href="#p6">Piece 2.6</a>).</p>
         </div>
 
         <div class="why">
@@ -903,7 +911,7 @@ svg text.t-small { font-size: 10px; fill: var(--ink3); }
 
           <rect x="220" y="44" width="130" height="44" rx="4" fill="var(--gold-soft)" stroke="var(--gold)" stroke-width="1.4"/>
           <text x="285" y="62" text-anchor="middle" class="t-mono t-small" style="font-weight:700">own  [B, N]</text>
-          <text x="285" y="77" text-anchor="middle" class="t-small">z(cos) or CE logit</text>
+          <text x="285" y="77" text-anchor="middle" class="t-small">z_i(c) or CE logit</text>
 
           <rect x="220" y="102" width="130" height="46" rx="4" class="f-bg s-ink"/>
           <text x="285" y="120" text-anchor="middle" class="t-mono t-small" style="font-weight:700">node_x [B, N, D]</text>
