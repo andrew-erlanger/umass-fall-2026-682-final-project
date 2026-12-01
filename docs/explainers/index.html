@@ -226,10 +226,11 @@ td.lane { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.07em; t
 .eq-step + .eq-step { border-top: 1px solid var(--line2); padding-top: 0.55rem; }
 
 /* BridgeGNN tab helpers */
-.gloss-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(15.5rem, 1fr)); gap: 0.8rem; }
-.gloss-card { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 0.75rem 0.9rem; display: flex; flex-direction: column; gap: 0.32rem; font-size: 0.88rem; color: var(--ink2); }
+.gloss-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(18.5rem, 1fr)); gap: 0.9rem; }
+.gloss-card { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 0.85rem 0.95rem; display: flex; flex-direction: column; gap: 0.5rem; font-size: 0.87rem; color: var(--ink2); }
 .gloss-card h4 { margin: 0; font-size: 0.92rem; color: var(--ink); display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; }
 .gloss-card strong { color: var(--ink); }
+.gloss-vis { background: var(--bg); border: 1px solid var(--line2); border-radius: 5px; padding: 0.4rem 0.45rem; }
 .slots { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 0.35rem; }
 .slot { border: 1.5px solid var(--line); border-radius: 5px; padding: 0.45rem 0.25rem; text-align: center; cursor: pointer; background: var(--bg); font-family: var(--mono); font-size: 0.78rem; color: var(--ink2); display: flex; flex-direction: column; align-items: center; gap: 0.2rem; user-select: none; }
 .slot:hover { border-color: var(--ink); }
@@ -868,8 +869,59 @@ td.lane { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.07em; t
     </div>
     <div class="plain" style="display:grid;gap:1rem">
       <figure class="fig">
+        <!-- Static visual contrast: all_gold@5 vs all_gold@G across two questions with different G -->
+        <div class="gloss-vis" style="padding:.55rem .65rem">
+          <svg viewBox="0 0 720 148" role="img" aria-label="Visual comparison of all_gold@5 versus all_gold@G on a 2-hop (G=2) and 4-hop (G=4) question">
+            <!-- Row 1: 2-hop question (G=2) -->
+            <text x="6" y="20" class="t-strong" style="font-size:11.5px">Question A · 2-hop (G = 2 gold)</text>
+            <!-- Top-G bracket (slots 1-2) -->
+            <rect x="208" y="4" width="68" height="32" rx="4" fill="none" stroke="var(--m-gnn)" stroke-width="1.8"/>
+            <text x="242" y="47" text-anchor="middle" class="t-mono t-small" style="fill:var(--m-gnn)">top-G (2)</text>
+            <!-- Top-5 bracket (slots 1-5) -->
+            <rect x="205" y="1" width="177" height="38" rx="5" fill="none" stroke="var(--m-cos)" stroke-width="1.3" stroke-dasharray="4 3"/>
+            <text x="331" y="47" text-anchor="middle" class="t-mono t-small" style="fill:var(--m-cos)">+3 buffer slots (top-5)</text>
+            <!-- Slots 1..8 for Row 1: G at #1 and #4 -->
+            <rect x="212" y="8" width="28" height="24" rx="3" fill="var(--gold)"/><text x="226" y="24" text-anchor="middle" class="t-mono" style="fill:var(--gold-ink);font-weight:700">G</text>
+            <rect x="244" y="8" width="28" height="24" rx="3" class="f-surface s-line"/><text x="258" y="24" text-anchor="middle" class="t-mono t-small">d</text>
+            <rect x="278" y="8" width="28" height="24" rx="3" class="f-surface s-line"/><text x="292" y="24" text-anchor="middle" class="t-mono t-small">d</text>
+            <rect x="312" y="8" width="28" height="24" rx="3" fill="var(--gold)"/><text x="326" y="24" text-anchor="middle" class="t-mono" style="fill:var(--gold-ink);font-weight:700">G</text>
+            <rect x="346" y="8" width="28" height="24" rx="3" class="f-surface s-line"/><text x="360" y="24" text-anchor="middle" class="t-mono t-small">d</text>
+            <rect x="386" y="8" width="24" height="24" rx="3" class="f-surface s-line" opacity="0.5"/><text x="398" y="24" text-anchor="middle" class="t-mono t-small" opacity="0.6">d</text>
+            <rect x="414" y="8" width="24" height="24" rx="3" class="f-surface s-line" opacity="0.5"/><text x="426" y="24" text-anchor="middle" class="t-mono t-small" opacity="0.6">d</text>
+            <!-- Verdicts Row 1 -->
+            <rect x="454" y="7" width="118" height="24" rx="4" fill="var(--m-cos)" opacity="0.14" stroke="var(--m-cos)" stroke-width="1"/>
+            <text x="513" y="23" text-anchor="middle" class="t-mono t-small" style="fill:var(--m-cos);font-weight:600">all_gold@5 = 1 ✓</text>
+            <rect x="580" y="7" width="134" height="24" rx="4" fill="var(--noise)" opacity="0.14" stroke="var(--noise)" stroke-width="1"/>
+            <text x="647" y="23" text-anchor="middle" class="t-mono t-small" style="fill:var(--noise);font-weight:600">all_gold@G = 0 ✗</text>
+
+            <line x1="6" y1="62" x2="714" y2="62" class="s-line" stroke-dasharray="2 3"/>
+
+            <!-- Row 2: 4-hop question (G=4) -->
+            <text x="6" y="92" class="t-strong" style="font-size:11.5px">Question B · 4-hop (G = 4 gold)</text>
+            <!-- Top-G bracket (slots 1-4) -->
+            <rect x="208" y="76" width="136" height="32" rx="4" fill="none" stroke="var(--m-gnn)" stroke-width="1.8"/>
+            <text x="276" y="120" text-anchor="middle" class="t-mono t-small" style="fill:var(--m-gnn)">top-G (4) — exact gold set</text>
+            <!-- Top-5 bracket (slots 1-5) -->
+            <rect x="205" y="73" width="177" height="38" rx="5" fill="none" stroke="var(--m-cos)" stroke-width="1.3" stroke-dasharray="4 3"/>
+            <text x="364" y="136" text-anchor="middle" class="t-mono t-small" style="fill:var(--m-cos)">only 1 buffer slot</text>
+            <!-- Slots 1..8 for Row 2: G at #1,#2,#3,#4 -->
+            <rect x="212" y="80" width="28" height="24" rx="3" fill="var(--gold)"/><text x="226" y="96" text-anchor="middle" class="t-mono" style="fill:var(--gold-ink);font-weight:700">G</text>
+            <rect x="244" y="80" width="28" height="24" rx="3" fill="var(--gold)"/><text x="258" y="96" text-anchor="middle" class="t-mono" style="fill:var(--gold-ink);font-weight:700">G</text>
+            <rect x="278" y="80" width="28" height="24" rx="3" fill="var(--gold)"/><text x="292" y="96" text-anchor="middle" class="t-mono" style="fill:var(--gold-ink);font-weight:700">G</text>
+            <rect x="312" y="80" width="28" height="24" rx="3" fill="var(--gold)"/><text x="326" y="96" text-anchor="middle" class="t-mono" style="fill:var(--gold-ink);font-weight:700">G</text>
+            <rect x="346" y="80" width="28" height="24" rx="3" class="f-surface s-line"/><text x="360" y="96" text-anchor="middle" class="t-mono t-small">d</text>
+            <rect x="386" y="80" width="24" height="24" rx="3" class="f-surface s-line" opacity="0.5"/><text x="398" y="96" text-anchor="middle" class="t-mono t-small" opacity="0.6">d</text>
+            <rect x="414" y="80" width="24" height="24" rx="3" class="f-surface s-line" opacity="0.5"/><text x="426" y="96" text-anchor="middle" class="t-mono t-small" opacity="0.6">d</text>
+            <!-- Verdicts Row 2 -->
+            <rect x="454" y="79" width="118" height="24" rx="4" fill="var(--m-cos)" opacity="0.14" stroke="var(--m-cos)" stroke-width="1"/>
+            <text x="513" y="95" text-anchor="middle" class="t-mono t-small" style="fill:var(--m-cos);font-weight:600">all_gold@5 = 1 ✓</text>
+            <rect x="580" y="79" width="134" height="24" rx="4" fill="var(--m-gnn)" opacity="0.16" stroke="var(--m-gnn)" stroke-width="1"/>
+            <text x="647" y="95" text-anchor="middle" class="t-mono t-small" style="fill:var(--m-gnn);font-weight:600">all_gold@G = 1 ✓</text>
+          </svg>
+        </div>
+
         <div class="controls">
-          <span class="eyebrow">Gold count G</span>
+          <span class="eyebrow">Try it live · Gold count G</span>
           <div class="seg" role="group" aria-label="Number of gold passages">
             <button type="button" data-mg-g="2" aria-pressed="true">2-hop (G=2)</button>
             <button type="button" data-mg-g="3" aria-pressed="false">3-hop (G=3)</button>
@@ -884,33 +936,166 @@ td.lane { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.07em; t
         </div>
         <div class="slots" id="mg-slots"></div>
         <div class="stat-strip" id="mg-readout"></div>
-        <figcaption>Click any ranked slot (1–10) to toggle whether it holds a gold passage. Green underline = exact top-<em>G</em> zone; blue underline = rest of top-5 zone. Try moving one gold passage from rank 4 to rank 2 to watch <code>all_gold@G</code> flip from 0 to 1 while <code>all_gold@5</code> stays 1.</figcaption>
+        <figcaption>Top visual shows how <code>G</code> adapts to each question (2 on a 2-hop, 4 on a 4-hop). Below, click any slot (1–10) to toggle gold/distractor and watch <code>all_gold@5</code> vs. <code>all_gold@G</code> respond live.</figcaption>
       </figure>
 
       <div class="gloss-grid">
+        <!-- Card 1: qblind -->
         <div class="gloss-card">
           <h4><span><code>qblind</code> (Question-blind)</span><span class="pill">control</span></h4>
-          <p>A sanity-check GNN that gets <strong>zero question info</strong> (no <code>cos(q, p)</code>, no CE logit — constant <code>1</code> on every node) and sees <em>only</em> the passage-to-passage graph. Measures how much accuracy comes purely from benchmark distractor-pool topology rather than answering the question.</p>
+          <div class="gloss-vis">
+            <svg viewBox="0 0 280 92" role="img" aria-label="qblind deletes the question input and scores passages purely from graph connectivity">
+              <rect x="6" y="24" width="60" height="36" rx="4" class="f-surface" stroke="var(--noise)" stroke-dasharray="3 2"/>
+              <text x="36" y="40" text-anchor="middle" class="t-mono t-small" style="fill:var(--noise)">Question</text>
+              <text x="36" y="53" text-anchor="middle" class="t-mono t-small" style="fill:var(--noise);font-weight:700">HIDDEN ✕</text>
+              <line x1="6" y1="24" x2="66" y2="60" stroke="var(--noise)" stroke-width="1.4" opacity="0.6"/>
+              <line x1="72" y1="42" x2="92" y2="42" class="s-ink3" stroke-dasharray="2 2"/>
+              <!-- Connected gold chain on top -->
+              <line x1="112" y1="24" x2="174" y2="24" stroke="var(--gold)" stroke-width="2.6"/>
+              <line x1="174" y1="24" x2="236" y2="24" stroke="var(--gold)" stroke-width="2.6"/>
+              <circle cx="112" cy="24" r="11" fill="var(--gold)"/><text x="112" y="28" text-anchor="middle" class="t-mono t-small" style="fill:var(--gold-ink);font-weight:700">1</text>
+              <circle cx="174" cy="24" r="11" fill="var(--gold)"/><text x="174" y="28" text-anchor="middle" class="t-mono t-small" style="fill:var(--gold-ink);font-weight:700">1</text>
+              <circle cx="236" cy="24" r="11" fill="var(--gold)"/><text x="236" y="28" text-anchor="middle" class="t-mono t-small" style="fill:var(--gold-ink);font-weight:700">1</text>
+              <!-- Isolated distractors below -->
+              <circle cx="122" cy="64" r="9" class="f-surface s-ink3"/><text x="122" y="68" text-anchor="middle" class="t-mono t-small">1</text>
+              <circle cx="182" cy="64" r="9" class="f-surface s-ink3"/><text x="182" y="68" text-anchor="middle" class="t-mono t-small">1</text>
+              <circle cx="242" cy="64" r="9" class="f-surface s-ink3"/><text x="242" y="68" text-anchor="middle" class="t-mono t-small">1</text>
+              <line x1="122" y1="64" x2="182" y2="64" class="s-line" stroke-width="1"/>
+              <text x="174" y="86" text-anchor="middle" class="t-small">every node gets constant 1 → only edges remain</text>
+            </svg>
+          </div>
+          <p>A sanity-check GNN given <strong>zero question info</strong> (no <code>cos(q, p)</code>, no CE logit — constant <code>1</code> on every node) that sees <em>only</em> the passage graph. Measures how much score comes purely from benchmark distractor-pool topology.</p>
         </div>
+
+        <!-- Card 2: Honest val-half Hybrid -->
         <div class="gloss-card">
           <h4><span>Honest val-half Hybrid</span><span class="pill">zero leak</span></h4>
-          <p>Our baseline Hybrid trained on CE scores from CE's <em>own</em> training set (99.1% accurate!), teaching it to trust CE blindly. Here we fit the Hybrid on <strong>half of <code>val</code></strong> (~960 questions CE never trained on) and select the epoch on the other half, grouped so <strong>zero gold passages</strong> repeat across halves.</p>
+          <div class="gloss-vis">
+            <svg viewBox="0 0 280 92" role="img" aria-label="Leaked train CE scores versus honest grouped val-half split">
+              <!-- Top: Leaked -->
+              <text x="6" y="16" class="t-mono t-small" style="fill:var(--noise);font-weight:600">OLD (leaked)</text>
+              <rect x="86" y="5" width="132" height="17" rx="3" fill="var(--noise)" opacity="0.18" stroke="var(--noise)"/>
+              <text x="152" y="17" text-anchor="middle" class="t-mono t-small" style="fill:var(--noise)">CE train split (99.1%!)</text>
+              <text x="224" y="17" class="t-small" style="fill:var(--noise)">overfit</text>
+              <!-- Bottom: Honest val-half -->
+              <text x="6" y="50" class="t-mono t-small" style="fill:var(--m-gnn);font-weight:600">NEW (honest)</text>
+              <rect x="86" y="38" width="90" height="20" rx="3" fill="var(--m-gnn)" opacity="0.2" stroke="var(--m-gnn)"/>
+              <text x="131" y="52" text-anchor="middle" class="t-mono t-small" style="fill:var(--ink)">Val ½ · Fit</text>
+              <line x1="181" y1="34" x2="181" y2="63" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="2 2"/>
+              <rect x="186" y="38" width="88" height="20" rx="3" fill="var(--m-hyb)" opacity="0.2" stroke="var(--m-hyb)"/>
+              <text x="230" y="52" text-anchor="middle" class="t-mono t-small" style="fill:var(--ink)">Val ½ · Select</text>
+              <text x="180" y="76" text-anchor="middle" class="t-small">0 shared gold passages · real CE errors · unseen Dev</text>
+            </svg>
+          </div>
+          <p>Our baseline Hybrid trained on CE's <em>own</em> training split (99.1% accurate!), teaching it to trust CE blindly. Here we fit on <strong>half of <code>val</code></strong> (~960 unseen questions) and select epoch on the other half, grouped with <strong>zero gold overlap</strong>.</p>
         </div>
+
+        <!-- Card 3: bge_only vs full edges -->
         <div class="gloss-card">
           <h4><span><code>bge_only</code> vs. <code>full</code> edges</span><span class="pill">features</span></h4>
-          <p><strong><code>bge_only</code></strong> uses <em>only</em> the rotation-invariant BGE passage cosine matrix (zero text, zero raw 768 coordinates). <strong><code>full</code></strong> adds explicit directed text bridges: title mentions (<code>i→j</code> and <code>j→i</code>), within-question TF-IDF, and shared proper-noun entities.</p>
+          <div class="gloss-vis">
+            <svg viewBox="0 0 280 92" role="img" aria-label="bge_only uses only cosine edges whereas full combines BGE, title mentions, TF-IDF, and entities">
+              <!-- Left: bge_only -->
+              <text x="64" y="15" text-anchor="middle" class="t-mono t-small" style="fill:var(--m-cos);font-weight:600">bge_only (4 ch)</text>
+              <circle cx="24" cy="48" r="10" fill="var(--gold)"/><text x="24" y="52" text-anchor="middle" class="t-mono t-small" style="fill:var(--gold-ink)">i</text>
+              <circle cx="104" cy="48" r="10" fill="var(--gold)"/><text x="104" y="52" text-anchor="middle" class="t-mono t-small" style="fill:var(--gold-ink)">j</text>
+              <line x1="34" y1="48" x2="94" y2="48" stroke="var(--m-cos)" stroke-width="2.5"/>
+              <text x="64" y="76" text-anchor="middle" class="t-small">cosine only (no text)</text>
+              <line x1="132" y1="8" x2="132" y2="84" class="s-line" stroke-dasharray="3 2"/>
+              <!-- Right: full -->
+              <text x="208" y="15" text-anchor="middle" class="t-mono t-small" style="fill:var(--m-gnn);font-weight:600">full bridges (8 ch)</text>
+              <circle cx="154" cy="48" r="10" fill="var(--gold)"/><text x="154" y="52" text-anchor="middle" class="t-mono t-small" style="fill:var(--gold-ink)">i</text>
+              <circle cx="260" cy="48" r="10" fill="var(--gold)"/><text x="260" y="52" text-anchor="middle" class="t-mono t-small" style="fill:var(--gold-ink)">j</text>
+              <path d="M164,43 Q207,24 250,43" fill="none" stroke="var(--m-cos)" stroke-width="1.8"/>
+              <line x1="164" y1="48" x2="246" y2="48" stroke="var(--gold)" stroke-width="2.6" marker-end="url(#ar)"/>
+              <path d="M164,53 Q207,65 250,53" fill="none" stroke="var(--m-gnn)" stroke-width="1.8"/>
+              <path d="M162,56 Q207,77 252,56" fill="none" stroke="var(--m-hyb)" stroke-width="1.6" stroke-dasharray="3 2"/>
+              <text x="208" y="84" text-anchor="middle" class="t-small">BGE + title(i→j) + TF-IDF + ent</text>
+            </svg>
+          </div>
+          <p><strong><code>bge_only</code></strong> uses <em>only</em> the rotation-invariant BGE cosine matrix (zero text, zero raw 768 coordinates). <strong><code>full</code></strong> adds explicit directed text bridges: title mentions (\(i \to j\) &amp; \(j \to i\)), TF-IDF, and shared proper-noun entities.</p>
         </div>
+
+        <!-- Card 4: LinearBridge (19 params) -->
         <div class="gloss-card">
           <h4><span><code>LinearBridge</code> (19 params)</span><span class="pill">control</span></h4>
-          <p>A tiny 1-hop non-neural baseline: \(\hat{y}_j = \text{own}_j + \sum_c w_c \max_i (\text{seed}_i \cdot e_{i \to j, c})\). If multi-layer <code>BridgeGNN</code> beats it — especially on 3- and 4-hop questions — we know multi-hop neural message passing is doing real work beyond a simple 1-hop bonus.</p>
+          <div class="gloss-vis">
+            <svg viewBox="0 0 280 92" role="img" aria-label="1-hop LinearBridge reaches only immediate neighbors while multi-layer BridgeGNN propagates across 3 to 4 hops">
+              <!-- Row 1: LinearBridge (1 hop) -->
+              <text x="6" y="20" class="t-mono t-small">1-hop linear</text>
+              <circle cx="96" cy="18" r="9" fill="var(--gold)"/><text x="96" y="21" text-anchor="middle" class="t-mono t-small" style="fill:var(--gold-ink)">1</text>
+              <line x1="105" y1="18" x2="142" y2="18" stroke="var(--ink)" stroke-width="2" marker-end="url(#ar)"/>
+              <circle cx="154" cy="18" r="9" fill="var(--gold)"/><text x="154" y="21" text-anchor="middle" class="t-mono t-small" style="fill:var(--gold-ink)">2</text>
+              <line x1="163" y1="18" x2="200" y2="18" class="s-line" stroke-dasharray="2 3"/>
+              <circle cx="210" cy="18" r="9" class="f-surface s-line" stroke-dasharray="2 2"/><text x="210" y="21" text-anchor="middle" class="t-mono t-small" opacity="0.45">3</text>
+              <circle cx="262" cy="18" r="9" class="f-surface s-line" stroke-dasharray="2 2"/><text x="262" y="21" text-anchor="middle" class="t-mono t-small" opacity="0.45">4</text>
+              <text x="236" y="37" text-anchor="middle" class="t-small" style="fill:var(--noise)">stalls on 3–4h</text>
+              <!-- Row 2: BridgeGNN (L=3..4 hops) -->
+              <text x="6" y="66" class="t-mono t-small" style="fill:var(--m-gnn);font-weight:600">BridgeGNN</text>
+              <circle cx="96" cy="64" r="9" fill="var(--gold)"/><text x="96" y="67" text-anchor="middle" class="t-mono t-small" style="fill:var(--gold-ink)">1</text>
+              <line x1="105" y1="64" x2="142" y2="64" stroke="var(--m-gnn)" stroke-width="2" marker-end="url(#ar)"/>
+              <circle cx="154" cy="64" r="9" fill="var(--gold)"/><text x="154" y="67" text-anchor="middle" class="t-mono t-small" style="fill:var(--gold-ink)">2</text>
+              <line x1="163" y1="64" x2="198" y2="64" stroke="var(--m-gnn)" stroke-width="2" marker-end="url(#ar)"/>
+              <circle cx="210" cy="64" r="9" fill="var(--gold)"/><text x="210" y="67" text-anchor="middle" class="t-mono t-small" style="fill:var(--gold-ink)">3</text>
+              <line x1="219" y1="64" x2="250" y2="64" stroke="var(--m-gnn)" stroke-width="2" marker-end="url(#ar)"/>
+              <circle cx="262" cy="64" r="9" fill="var(--gold)"/><text x="262" y="67" text-anchor="middle" class="t-mono t-small" style="fill:var(--gold-ink)">4</text>
+              <text x="180" y="86" text-anchor="middle" class="t-small" style="fill:var(--m-gnn)">multi-step propagation reaches Hop 3 &amp; 4</text>
+            </svg>
+          </div>
+          <p>A tiny 1-hop non-neural baseline: \(\hat{y}_j = \text{own}_j + \sum_c w_c \max_i (\text{seed}_i \cdot e_{i \to j, c})\). Beating it — especially on 3- and 4-hop questions — proves multi-layer message passing does real multi-step work.</p>
         </div>
+
+        <!-- Card 5: All / None Linked slices -->
         <div class="gloss-card">
           <h4><span>All / None Linked slices</span><span class="pill">RQ2</span></h4>
-          <p>Every model — old and new — is sliced by the <em>same</em> original \(k=3\) BGE cosine graph connectivity so numbers are strictly apples-to-apples. Note that a <code>none linked</code> question in BGE \(k=3\) may still have links in the dense or title/TF-IDF graph.</p>
+          <div class="gloss-vis">
+            <svg viewBox="0 0 280 92" role="img" aria-label="All linked versus None linked gold passages on the fixed k=3 BGE graph">
+              <!-- Left: All linked -->
+              <text x="68" y="15" text-anchor="middle" class="t-mono t-small" style="fill:var(--m-gnn);font-weight:600">All linked (k=3)</text>
+              <line x1="32" y1="42" x2="104" y2="42" stroke="var(--gold)" stroke-width="2.6"/>
+              <line x1="32" y1="42" x2="48" y2="68" class="s-line"/><line x1="104" y1="42" x2="90" y2="68" class="s-line"/>
+              <circle cx="32" cy="42" r="9" fill="var(--gold)"/><text x="32" y="45" text-anchor="middle" class="t-mono t-small" style="fill:var(--gold-ink)">G</text>
+              <circle cx="104" cy="42" r="9" fill="var(--gold)"/><text x="104" y="45" text-anchor="middle" class="t-mono t-small" style="fill:var(--gold-ink)">G</text>
+              <circle cx="48" cy="68" r="6" class="f-surface s-ink3"/><circle cx="90" cy="68" r="6" class="f-surface s-ink3"/>
+              <line x1="140" y1="8" x2="140" y2="84" class="s-line" stroke-dasharray="3 2"/>
+              <!-- Right: None linked -->
+              <text x="210" y="15" text-anchor="middle" class="t-mono t-small" style="fill:var(--noise);font-weight:600">None linked (k=3)</text>
+              <line x1="174" y1="42" x2="188" y2="68" class="s-ink3"/><line x1="246" y1="42" x2="232" y2="68" class="s-ink3"/>
+              <line x1="188" y1="68" x2="232" y2="68" class="s-line"/>
+              <path d="M183,38 Q210,24 237,38" fill="none" stroke="var(--m-gnn)" stroke-width="1.4" stroke-dasharray="3 2"/>
+              <circle cx="174" cy="42" r="9" fill="var(--gold)"/><text x="174" y="45" text-anchor="middle" class="t-mono t-small" style="fill:var(--gold-ink)">G</text>
+              <circle cx="246" cy="42" r="9" fill="var(--gold)"/><text x="246" y="45" text-anchor="middle" class="t-mono t-small" style="fill:var(--gold-ink)">G</text>
+              <circle cx="188" cy="68" r="6" class="f-surface s-ink3"/><circle cx="232" cy="68" r="6" class="f-surface s-ink3"/>
+              <text x="210" y="86" text-anchor="middle" class="t-small" style="fill:var(--m-gnn)">dashed: dense/title bridge still connects</text>
+            </svg>
+          </div>
+          <p>Every model — old and new — is sliced by the <em>same</em> original \(k=3\) BGE cosine graph so buckets are apples-to-apples. A <code>none linked</code> question in BGE \(k=3\) may still connect in the dense or title/TF-IDF graph.</p>
         </div>
+
+        <!-- Card 6: signed vs nonneg readout -->
         <div class="gloss-card">
           <h4><span><code>signed</code> vs. <code>nonneg</code> readout</span><span class="pill">skip</span></h4>
-          <p>Both start at the exact baseline at epoch 0 (\(\hat{y}_j = a \cdot \text{own}_j + b + g \cdot \Delta_j\) with \(g = 0\)). <strong><code>nonneg</code></strong> forces \(\Delta_j \ge 0\) via \(\operatorname{softplus}\) so the graph can only <em>promote</em> bridge passages and can never directly pull down an isolated gold passage.</p>
+          <div class="gloss-vis">
+            <svg viewBox="0 0 280 92" role="img" aria-label="signed readout can shift own score up or down whereas nonneg only boosts upward">
+              <!-- Axis 1: signed -->
+              <text x="8" y="22" class="t-mono t-small">signed</text>
+              <line x1="66" y1="19" x2="266" y2="19" class="s-line" stroke-width="1.5"/>
+              <line x1="166" y1="19" x2="108" y2="19" stroke="var(--noise)" stroke-width="2.4" marker-end="url(#ar)"/>
+              <line x1="166" y1="19" x2="226" y2="19" stroke="var(--m-gnn)" stroke-width="2.4" marker-end="url(#ar)"/>
+              <circle cx="166" cy="19" r="5" fill="var(--gold)" stroke="var(--ink)" stroke-width="1.2"/>
+              <text x="128" y="34" text-anchor="middle" class="t-mono t-small" style="fill:var(--noise)">pull down</text>
+              <text x="210" y="34" text-anchor="middle" class="t-mono t-small" style="fill:var(--m-gnn)">boost up</text>
+              <!-- Axis 2: nonneg -->
+              <text x="8" y="64" class="t-mono t-small" style="fill:var(--m-gnn);font-weight:600">nonneg</text>
+              <line x1="66" y1="61" x2="266" y2="61" class="s-line" stroke-width="1.5"/>
+              <line x1="166" y1="50" x2="166" y2="72" stroke="var(--ink)" stroke-width="2"/>
+              <line x1="166" y1="61" x2="236" y2="61" stroke="var(--m-gnn)" stroke-width="2.8" marker-end="url(#ar)"/>
+              <circle cx="166" cy="61" r="5" fill="var(--gold)" stroke="var(--ink)" stroke-width="1.2"/>
+              <text x="116" y="77" text-anchor="middle" class="t-small">floor at own score</text>
+              <text x="214" y="77" text-anchor="middle" class="t-mono t-small" style="fill:var(--m-gnn)">boost only</text>
+            </svg>
+          </div>
+          <p>Both start at the exact baseline at epoch 0 (\(\hat{y}_j = a \cdot \text{own}_j + b + g \cdot \Delta_j\) with \(g = 0\)). <strong><code>nonneg</code></strong> forces \(\Delta_j \ge 0\) via \(\operatorname{softplus}\) so the graph can only <em>promote</em> bridges and never pull down isolated gold.</p>
         </div>
       </div>
     </div>
