@@ -673,6 +673,18 @@ td.lane { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.07em; t
       <p>Passage-to-passage cosines are used only to choose which pairs enter <code>edge_index</code>, then discarded.</p>
     </div>
     <div class="plain" style="display:grid;gap:1rem">
+      <figure class="fig" style="padding:0.9rem 1.1rem">
+        <div class="eyebrow" style="margin-bottom:.25rem">Raw training record on disk (data.py) → how models read it</div>
+        <pre style="margin:0.2rem 0 0.5rem;padding:0.6rem 0.75rem;background:var(--bg);border:1px solid var(--line2);border-radius:4px;overflow-x:auto;font-family:var(--mono);font-size:0.78rem;line-height:1.42;color:var(--ink)">{ "question": "Who is the spouse of the Green performer?", "hops": 2,
+  "passages": [
+    { "doc_id": "..._12", "title": "The Main Attraction (album)",
+      "text": "The Main Attraction is an album by American jazz guitarist Grant Green ...",
+      "is_supporting": false },
+    ... // N = 17–20 passages (MuSiQue) or 3–10 (HotpotQA / 2Wiki)
+  ] }</pre>
+        <div class="cap">Both BGE (<code>embed.py</code>) and the Cross-Encoder (<code>cross_encoder.py</code>) format every passage as <code>f"{title}: {text}"</code> before encoding or scoring. <code>BridgeGNN</code> uses these exact same <code>title</code> and <code>text</code> fields (no external data) to extract directed title mentions, local TF-IDF, and shared proper-noun edges.</div>
+      </figure>
+
       <div class="tbl"><table>
         <thead><tr><th>Tensor</th><th>Shape / Type</th><th>Contents (one question with \(N\) passages)</th></tr></thead>
         <tbody>

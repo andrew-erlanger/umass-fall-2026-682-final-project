@@ -199,6 +199,30 @@ svg text.t-small { font-size: 10px; fill: var(--ink3); }
       <h2>1. What the Problem Is</h2>
       <p>Each dataset example is a single question \(Q\) paired with a candidate pool of \(N\) Wikipedia paragraphs \(\mathcal{P} = \{p_1, \dots, p_N\}\) (\(N \le 20\) on MuSiQue-Ans; \(N \le 10\) on HotpotQA and 2WikiMultiHopQA). Each passage \(p_i\) has a <code>title</code>, a body <code>text</code>, and a binary gold label \(y_i \in \{0, 1\}\) indicating whether \(p_i\) is required to answer \(Q\). A reranker outputs a real-valued score vector \(\hat{y} \in \mathbb{R}^N\); sorting passages in descending order of \(\hat{y}\) gives a permutation \(\pi = (\pi_1, \dots, \pi_N)\).</p>
 
+      <div class="formal" style="border-left-color:var(--blue)">
+        <div class="formal-lbl" style="color:var(--blue)">Raw Data Schema &amp; How Each Model Consumes It</div>
+        <p>Every prepared example across MuSiQue, HotpotQA, and 2Wiki has the exact same JSON shape (<code>src/gnn_rerank/data.py</code>) — every passage ships with its Wikipedia article <code>title</code> and body <code>text</code>:</p>
+        <pre style="margin:0.2rem 0;padding:0.65rem 0.8rem;background:var(--surface);border:1px solid var(--line);border-radius:4px;overflow-x:auto;font-family:var(--mono);font-size:0.8rem;line-height:1.45;color:var(--ink)">{
+  "question_id": "2hop__460946_294723",
+  "question": "Who is the spouse of the Green performer?",
+  "hops": 2,
+  "passages": [
+    {
+      "doc_id": "2hop__460946_294723_12",
+      "title": "The Main Attraction (album)",
+      "text": "The Main Attraction is an album by American jazz guitarist Grant Green ...",
+      "is_supporting": false
+    },
+    ...  // N = 17..20 passages (MuSiQue) or 3..10 (HotpotQA / 2Wiki)
+  ]
+}</pre>
+        <ul>
+          <li><strong>BGE embedder &amp; Cross-Encoder</strong> (<code>embed.py</code>, <code>cross_encoder.py</code>): format every passage identically as <code>f"{title}: {text}"</code>. BGE encodes \(Q\) and each formatted passage independently into unit vectors \(v_Q, v_i \in \mathbb{S}^{767}\); the Cross-Encoder scores each pair <code>(question, f"{title}: {text}")</code> into a scalar logit \(s_i^{\text{CE}}\).</li>
+          <li><strong>Baseline <code>PassageGAT</code>:</strong> feeds \(x_i = [v_i, \cos(v_i, v_Q)] \in \mathbb{R}^{769}\) (plus \(s_i^{\text{CE}}\) in Hybrid) and an unweighted \(k=3\) cosine kNN mask <code>edge_index</code>; never inspects <code>title</code> or <code>text</code> directly again.</li>
+          <li><strong><code>BridgeGNN</code>:</strong> uses zero extra external data — only the exact same <code>question</code>, <code>title</code>, <code>text</code>, BGE cosines, and (in Hybrid) frozen \(s_i^{\text{CE}}\). Labels <code>is_supporting</code> (\(y_i\)) are attached only for loss computation during training and never seen at inference.</li>
+        </ul>
+      </div>
+
       <div class="formal">
         <div class="formal-lbl">Formal Evaluation Metrics · Per-Question Gold Count \(G\)</div>
         <p>Let <strong>\(G = \sum_{i=1}^N y_i\)</strong> denote the number of gold passages on <em>that specific question</em>. Crucially, \(G\) is not a single constant: it varies both across datasets and <em>within</em> a dataset (\(G = 2\) on HotpotQA; \(G \in \{2, 4\}\) on 2Wiki; \(G \in \{2, 3, 4\}\) on MuSiQue).</p>
