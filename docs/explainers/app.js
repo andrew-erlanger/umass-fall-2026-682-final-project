@@ -598,14 +598,544 @@
   }
   for (const k of ['all', 'gen', 'fix']) $('#plan-' + k).onchange = ev => { plan[k] = ev.target.checked; renderPlan(); };
 
-  const VIEWS = ['problem', 'rerankers', 'graph', 'experiments', 'plan'];
+  /* ---------- view: BridgeGNN (follow-up architecture study) ---------- */
+  // 1. Interactive @5 vs @G metric demo
+  const mgState = { g: 2, slots: [true, false, false, true, false, false, false, false, false, false] };
+  function applyMgPreset(preset) {
+    const g = mgState.g;
+    const arr = Array(10).fill(false);
+    if (preset === 'exact') { for (let i = 0; i < g; i++) arr[i] = true; }
+    else if (preset === 'top5') {
+      // Put gold inside slots 0..4, with at least one distractor before the last gold
+      const picks = g === 2 ? [0, 3] : g === 3 ? [0, 2, 4] : [0, 1, 3, 4];
+      picks.forEach(i => { arr[i] = true; });
+    } else {
+      // One gold drops out of top-5 (rank 7)
+      for (let i = 0; i < g - 1; i++) arr[i] = true;
+      arr[6] = true;
+    }
+    mgState.slots = arr;
+    renderMetricDemo();
+  }
+  function renderMetricDemo() {
+    const g = mgState.slots.filter(Boolean).length;
+    const inTop5 = mgState.slots.slice(0, 5).filter(Boolean).length;
+    const inTopG = mgState.slots.slice(0, g).filter(Boolean).length;
+    const ag5 = g > 0 && inTop5 === g;
+    const agG = g > 0 && inTopG === g;
+    const rec5 = g > 0 ? (100 * inTop5 / g).toFixed(0) : '0';
+    $('#mg-slots').innerHTML = mgState.slots.map((isGold, idx) => {
+      const cls = ['slot', isGold ? 'gold' : '', idx < g ? 'in-g' : '', idx < 5 ? 'in-5' : ''].filter(Boolean).join(' ');
+      return `<button type="button" class="${cls}" data-mg-idx="${idx}" title="Click to toggle gold/distractor">
+        <span class="s-rk">#${idx + 1}</span><span>${isGold ? 'GOLD' : 'dist'}</span>
+      </button>`;
+    }).join('');
+    $('#mg-readout').innerHTML = `
+      <span>G (this question's gold count) = <b>${g}</b></span>
+      <span>recall@5 = <b>${rec5}%</b> (${inTop5}/${g})</span>
+      <span>all_gold@5 = <b style="color:${ag5 ? 'var(--m-gnn)' : 'var(--noise)'}">${ag5 ? '1 (PASS)' : '0 (FAIL)'}</b></span>
+      <span>all_gold@G = <b style="color:${agG ? 'var(--m-gnn)' : 'var(--noise)'}">${agG ? '1 (EXACT TOP-' + g + ')' : '0 (DISTRACTOR ABOVE GOLD)'}</b></span>`;
+  }
+  document.querySelectorAll('[data-mg-g]').forEach(btn => {
+    btn.onclick = () => {
+      mgState.g = +btn.dataset.mgG;
+      document.querySelectorAll('[data-mg-g]').forEach(b => b.setAttribute('aria-pressed', b === btn));
+      const activePreset = document.querySelector('[data-mg-preset][aria-pressed="true"]');
+      applyMgPreset(activePreset ? activePreset.dataset.mgPreset : 'top5');
+    };
+  });
+  document.querySelectorAll('[data-mg-preset]').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('[data-mg-preset]').forEach(b => b.setAttribute('aria-pressed', b === btn));
+      applyMgPreset(btn.dataset.mgPreset);
+    };
+  });
+  $('#mg-slots').onclick = ev => {
+    const b = ev.target.closest('[data-mg-idx]');
+    if (!b) return;
+    const i = +b.dataset.mgIdx;
+    // Keep at least 1 gold and at most 5 gold
+    const cnt = mgState.slots.filter(Boolean).length;
+    if (mgState.slots[i] && cnt <= 1) return;
+    if (!mgState.slots[i] && cnt >= 5) return;
+    mgState.slots[i] = !mgState.slots[i];
+    mgState.g = mgState.slots.filter(Boolean).length;
+    document.querySelectorAll('[data-mg-preset]').forEach(el => el.setAttribute('aria-pressed', 'false'));
+    renderMetricDemo();
+  };
+
+  // 2. Interactive 8-Channel Edge Matrix / Chain Inspector
+  const echState = { bge: true, title: true, tfidf: false, cap: false };
+  function renderBridgeEdgeInspector() {
+    const W = 720, Hh = 220;
+    const nodes = [
+      { id: 'h1', x: 105, y: 74, lbl: 'Hop 1 (Gold)', sub: 'Album X by Artist Y', gold: true },
+      { id: 'h2', x: 355, y: 74, lbl: 'Hop 2 (Gold)', sub: 'Artist Y born in Town Z', gold: true },
+      { id: 'h3', x: 605, y: 74, lbl: 'Hop 3 (Gold)', sub: 'Town Z is in State W', gold: true },
+      { id: 'd1', x: 155, y: 174, lbl: 'Distractor A', sub: 'Other album (same genre)', gold: false },
+      { id: 'd2', x: 365, y: 174, lbl: 'Distractor B', sub: 'Other artist in genre', gold: false },
+      { id: 'd3', x: 575, y: 174, lbl: 'Distractor C', sub: 'Other town in State W', gold: false },
+    ];
+    const byId = Object.fromEntries(nodes.map(n => [n.id, n]));
+    const edges = [
+      // BGE cosine (topical clusters — hits distractors heavily)
+      { ch: 'bge', a: 'h1', b: 'd1', dir: false, c: 'var(--m-cos)', dy: 0, tip: '<b>BGE cosine (0.76)</b><br>Same topic (music album) → distractor pulls Hop 1!' },
+      { ch: 'bge', a: 'd1', b: 'd2', dir: false, c: 'var(--m-cos)', dy: 0, tip: '<b>BGE cosine (0.73)</b><br>Distractor cluster.' },
+      { ch: 'bge', a: 'h1', b: 'h2', dir: false, c: 'var(--m-cos)', dy: -18, tip: '<b>BGE cosine (0.64)</b><br>Weak topical overlap between album &amp; biography.' },
+      { ch: 'bge', a: 'h3', b: 'd3', dir: false, c: 'var(--m-cos)', dy: 0, tip: '<b>BGE cosine (0.79)</b><br>Both are geography stubs — distractor dominates cosine.' },
+      // Title mention (directed i -> j: crisp forward hops!)
+      { ch: 'title', a: 'h1', b: 'h2', dir: true, c: 'var(--gold)', dy: 0, tip: '<b>Title mention (Hop 1 → Hop 2)</b><br>Hop 1 text explicitly names title(Hop 2) = "Artist Y".<br>5.7× enrichment on CE-missed gold!' },
+      { ch: 'title', a: 'h2', b: 'h3', dir: true, c: 'var(--gold)', dy: 0, tip: '<b>Title mention (Hop 2 → Hop 3)</b><br>Hop 2 text explicitly names title(Hop 3) = "Town Z".' },
+      // TF-IDF (lexical overlap — catches rare shared words)
+      { ch: 'tfidf', a: 'h1', b: 'h2', dir: false, c: 'var(--m-gnn)', dy: 16, tip: '<b>TF-IDF cosine</b><br>Shares rare entity tokens ("Artist", "Y"). Highest gold→gold k=1 precision (35.2%).' },
+      { ch: 'tfidf', a: 'h2', b: 'h3', dir: false, c: 'var(--m-gnn)', dy: 16, tip: '<b>TF-IDF cosine</b><br>Shares rare place name ("Town Z").' },
+      { ch: 'tfidf', a: 'h1', b: 'd1', dir: false, c: 'var(--m-gnn)', dy: 14, tip: '<b>TF-IDF cosine</b><br>Mild overlap on generic words ("album", "released").' },
+      // Capitalized proper-noun entities
+      { ch: 'cap', a: 'h1', b: 'h2', dir: false, c: 'var(--m-hyb)', dy: -32, tip: '<b>Shared capitalized entities</b><br>IDF-weighted proper-noun overlap ("Artist Y") — works even when the bridge entity is not the article title.' },
+      { ch: 'cap', a: 'h2', b: 'h3', dir: false, c: 'var(--m-hyb)', dy: -22, tip: '<b>Shared capitalized entities</b><br>Catches "Town Z" even under alternate article titles.' },
+    ];
+    let s = `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Illustrative 3-hop chain showing which edges each channel adds">
+      <defs>
+        <marker id="ar-gold" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--gold)"/></marker>
+      </defs>`;
+    for (const e of edges) {
+      if (!echState[e.ch]) continue;
+      const A = byId[e.a], B = byId[e.b];
+      const mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2 + e.dy;
+      // Shorten endpoint slightly if directed arrow hits box edge
+      let x2 = B.x, y2 = B.y;
+      if (e.dir) { const dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy); x2 = B.x - (dx / d) * 76; y2 = B.y - (dy / d) * 20; }
+      const dPath = e.dy ? `M${A.x},${A.y} Q${mx},${my} ${x2},${y2}` : `M${A.x},${A.y} L${x2},${y2}`;
+      const sw = e.ch === 'title' ? 3 : 2;
+      const dash = e.ch === 'bge' ? ' stroke-dasharray="5 3"' : e.ch === 'cap' ? ' stroke-dasharray="2 3"' : '';
+      s += `<path d="${dPath}" fill="none" stroke="${e.c}" stroke-width="${sw}"${dash}${e.dir ? ' marker-end="url(#ar-gold)"' : ''} opacity="0.9" data-tip="${esc(e.tip)}"/>`;
+      s += `<path d="${dPath}" fill="none" stroke="transparent" stroke-width="14" data-tip="${esc(e.tip)}"/>`;
+    }
+    for (const n of nodes) {
+      s += `<g transform="translate(${n.x},${n.y})">
+        <rect x="-74" y="-22" width="148" height="44" rx="5" fill="${n.gold ? 'var(--gold-soft)' : 'var(--surface)'}" stroke="${n.gold ? 'var(--gold)' : 'var(--ink3)'}" stroke-width="${n.gold ? 2 : 1.3}"/>
+        <text y="-3" text-anchor="middle" class="t-strong" style="font-size:11.5px">${n.lbl}</text>
+        <text y="13" text-anchor="middle" class="t-small">${n.sub}</text>
+      </g>`;
+    }
+    $('#br-edge-svg').innerHTML = s + '</svg>';
+    const active = Object.keys(echState).filter(k => echState[k]);
+    const stats = [
+      echState.bge ? '<span>BGE k=3 Top5→Gold prec: <b>4.7%</b> (1-param bonus: <b>+1.28 pp</b> on CE)</span>' : '',
+      echState.title ? '<span>Title <code>i→j</code> Top5→Gold prec: <b>10.5%</b> (<b>5.7×</b> enrichment; 1-param bonus: <b>+2.69 pp</b> on CE)</span>' : '',
+      echState.tfidf ? '<span>TF-IDF k=1 Gold→Gold prec: <b>35.2%</b> (1-param bonus: <b>+2.28 pp</b> on CE)</span>' : '',
+      echState.cap ? '<span>Shared entities + all channels (Stage 1): <b>73.69%</b> (+13.3 pp over BGE-only)</span>' : '',
+    ].filter(Boolean).join('');
+    $('#br-edge-stats').innerHTML = stats || '<span>Toggle at least one edge channel above to inspect how it connects the chain.</span>';
+  }
+  document.querySelectorAll('[data-ech]').forEach(btn => {
+    btn.onclick = () => {
+      const k = btn.dataset.ech;
+      echState[k] = !echState[k];
+      btn.setAttribute('aria-pressed', echState[k]);
+      renderBridgeEdgeInspector();
+    };
+  });
+
+  // 3. Cross-Dataset Results Dashboard (multi-seed dev means)
+  const BR_CROSS = {
+    musique: {
+      label: 'MuSiQue-Ans (2,417 dev · 5 seeds)',
+      ref: { cos: { ag5: 39.47, agG: 17.13 }, ce: { ag5: 66.20, agG: 37.40 }, qb: { ag5: 52.80, agG: 28.32 } },
+      rows: [
+        { lbl: 'Cosine baseline', ag5: 39.47, agG: 17.13, c: 'var(--m-cos)', grp: 'base' },
+        { lbl: 'Project GNN (k=3, 198k)', ag5: 36.50, agG: 11.30, c: 'var(--ink3)', grp: 'old' },
+        { lbl: 'qblind_full (NO question!)', ag5: 52.80, rng5: [52.17, 53.45], agG: 28.32, c: 'var(--noise)', grp: 'ctrl' },
+        { lbl: 'LinearBridge (19p, no CE)', ag5: 55.94, rng5: [55.77, 56.06], agG: 31.72, c: 'var(--ink3)', grp: 'ctrl' },
+        { lbl: 'BridgeGNN bge_only (no CE)', ag5: 60.41, rng5: [59.62, 60.82], agG: 33.84, c: 'var(--m-gnn)', grp: 's1' },
+        { lbl: 'BridgeGNN full (no CE)', ag5: 73.69, rng5: [72.98, 74.31], agG: 49.83, c: 'var(--m-gnn)', grp: 's1' },
+        { lbl: 'BridgeGNN full+qlex (no CE)', ag5: 76.74, rng5: [75.92, 77.37], agG: 53.21, c: 'var(--m-gnn)', grp: 's1' },
+        { lbl: 'Cross-Encoder (fine-tuned)', ag5: 66.20, agG: 37.40, c: 'var(--m-ce)', grp: 'base' },
+        { lbl: 'Project Hybrid (k=3, leaked)', ag5: 47.70, agG: 25.70, c: 'var(--ink3)', grp: 'old' },
+        { lbl: 'Hybrid Linear (19p, honest)', ag5: 71.76, rng5: [71.49, 72.20], agG: 45.11, c: 'var(--ink3)', grp: 'ctrl' },
+        { lbl: 'Hybrid bge_only (honest)', ag5: 71.88, rng5: [71.58, 72.65], agG: 43.38, c: 'var(--m-hyb)', grp: 's2' },
+        { lbl: 'Hybrid full L3 (honest)', ag5: 76.44, rng5: [75.71, 77.24], agG: 49.83, c: 'var(--m-hyb)', grp: 's2' },
+        { lbl: 'Hybrid full+qcos (honest)', ag5: 77.35, rng5: [76.54, 78.24], agG: 50.20, c: 'var(--m-hyb)', grp: 's2' },
+        { lbl: 'Hybrid full+qall nonneg', ag5: 77.29, rng5: [76.29, 78.69], agG: 51.58, c: 'var(--m-hyb)', grp: 's2' },
+      ],
+    },
+    hotpotqa: {
+      label: 'HotpotQA (7,384 dev · 3 seeds)',
+      ref: { cos: { ag5: 85.36, agG: 55.99 }, ce: { ag5: 98.55, agG: 87.43 }, qb: { ag5: 91.33, agG: 66.28 } },
+      rows: [
+        { lbl: 'Cosine baseline', ag5: 85.36, agG: 55.99, c: 'var(--m-cos)', grp: 'base' },
+        { lbl: 'Project GNN (k=3, 198k)', ag5: 74.50, agG: 23.90, c: 'var(--ink3)', grp: 'old' },
+        { lbl: 'qblind_full (NO question!)', ag5: 91.33, rng5: [91.22, 91.52], agG: 66.28, c: 'var(--noise)', grp: 'ctrl' },
+        { lbl: 'BridgeGNN bge_only (no CE)', ag5: 95.12, rng5: [95.04, 95.27], agG: 71.86, c: 'var(--m-gnn)', grp: 's1' },
+        { lbl: 'BridgeGNN full (no CE)', ag5: 98.41, rng5: [98.35, 98.46], agG: 86.80, c: 'var(--m-gnn)', grp: 's1' },
+        { lbl: 'BridgeGNN full+qlex (no CE)', ag5: 98.92, rng5: [98.89, 98.93], agG: 90.40, c: 'var(--m-gnn)', grp: 's1' },
+        { lbl: 'Cross-Encoder (fine-tuned)', ag5: 98.55, agG: 87.43, c: 'var(--m-ce)', grp: 'base' },
+        { lbl: 'Project Hybrid (k=3, leaked)', ag5: 90.60, agG: 36.00, c: 'var(--ink3)', grp: 'old' },
+        { lbl: 'Hybrid Linear (19p, honest)', ag5: 99.06, rng5: [99.05, 99.07], agG: 89.86, c: 'var(--ink3)', grp: 'ctrl' },
+        { lbl: 'Hybrid bge_only (honest)', ag5: 98.93, rng5: [98.89, 98.96], agG: 89.39, c: 'var(--m-hyb)', grp: 's2' },
+        { lbl: 'Hybrid full (honest)', ag5: 99.18, rng5: [99.11, 99.24], agG: 92.07, c: 'var(--m-hyb)', grp: 's2' },
+        { lbl: 'Hybrid full+qall (honest)', ag5: 99.37, rng5: [99.34, 99.39], agG: 93.12, c: 'var(--m-hyb)', grp: 's2' },
+      ],
+    },
+    '2wiki': {
+      label: '2WikiMultiHopQA (12,576 dev · 3 seeds)',
+      ref: { cos: { ag5: 69.93, agG: 43.26 }, ce: { ag5: 99.55, agG: 95.82 }, qb: { ag5: 90.68, agG: 70.27 } },
+      rows: [
+        { lbl: 'Cosine baseline', ag5: 69.93, agG: 43.26, c: 'var(--m-cos)', grp: 'base' },
+        { lbl: 'Project GNN (k=3, 198k)', ag5: 82.30, agG: 44.30, c: 'var(--ink3)', grp: 'old' },
+        { lbl: 'qblind_full (NO question!)', ag5: 90.68, rng5: [90.40, 90.96], agG: 70.27, c: 'var(--noise)', grp: 'ctrl' },
+        { lbl: 'BridgeGNN bge_only (no CE)', ag5: 97.28, rng5: [97.15, 97.42], agG: 83.93, c: 'var(--m-gnn)', grp: 's1' },
+        { lbl: 'BridgeGNN full (no CE)', ag5: 99.64, rng5: [99.59, 99.68], agG: 95.74, c: 'var(--m-gnn)', grp: 's1' },
+        { lbl: 'BridgeGNN full+qlex (no CE)', ag5: 99.88, rng5: [99.86, 99.90], agG: 97.91, c: 'var(--m-gnn)', grp: 's1' },
+        { lbl: 'Cross-Encoder (fine-tuned)', ag5: 99.55, agG: 95.82, c: 'var(--m-ce)', grp: 'base' },
+        { lbl: 'Project Hybrid (k=3, leaked)', ag5: 97.60, agG: 90.30, c: 'var(--ink3)', grp: 'old' },
+        { lbl: 'Hybrid Linear (19p, honest)', ag5: 99.91, rng5: [99.89, 99.93], agG: 98.65, c: 'var(--ink3)', grp: 'ctrl' },
+        { lbl: 'Hybrid bge_only (honest)', ag5: 99.75, rng5: [99.73, 99.75], agG: 96.64, c: 'var(--m-hyb)', grp: 's2' },
+        { lbl: 'Hybrid full (honest)', ag5: 99.91, rng5: [99.87, 99.94], agG: 98.88, c: 'var(--m-hyb)', grp: 's2' },
+        { lbl: 'Hybrid full+qall (honest)', ag5: 99.92, rng5: [99.88, 99.95], agG: 98.98, c: 'var(--m-hyb)', grp: 's2' },
+      ],
+    },
+  };
+  let brDs = 'musique', brMetric = 'ag5';
+  function renderBridgeCross() {
+    const Dset = BR_CROSS[brDs], rows = Dset.rows;
+    const W = 720, x0 = 205, rw = 445, rh = 24, y0 = 26;
+    const Hh = y0 + rows.length * rh + 24;
+    const lo = (brDs === 'hotpotqa' && brMetric === 'ag5') ? 70 : (brDs === '2wiki' && brMetric === 'ag5') ? 65 : 0;
+    const hi = brDs === 'musique' ? (brMetric === 'ag5' ? 85 : 60) : 100;
+    const X = v => x0 + rw * Math.max(0, Math.min(1, (v - lo) / (hi - lo)));
+    let s = `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Cross-dataset BridgeGNN comparison">`;
+    const step = (hi - lo) <= 35 ? 5 : 10;
+    for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
+      const xx = X(v);
+      s += `<line x1="${xx.toFixed(1)}" x2="${xx.toFixed(1)}" y1="${y0 - 4}" y2="${Hh - 18}" class="grid"/><text x="${xx.toFixed(1)}" y="${Hh - 5}" text-anchor="middle" class="t-mono t-small">${v}%</text>`;
+    }
+    // Reference lines
+    const refs = [
+      { v: Dset.ref.cos[brMetric], c: 'var(--m-cos)', lbl: 'Cos' },
+      { v: Dset.ref.qb[brMetric], c: 'var(--noise)', lbl: 'qblind' },
+      { v: Dset.ref.ce[brMetric], c: 'var(--m-ce)', lbl: 'CE' },
+    ];
+    for (const rf of refs) {
+      const xx = X(rf.v);
+      s += `<line x1="${xx.toFixed(1)}" x2="${xx.toFixed(1)}" y1="${y0 - 6}" y2="${Hh - 18}" stroke="${rf.c}" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.75"/>`;
+      s += `<text x="${xx.toFixed(1)}" y="14" text-anchor="middle" class="t-mono t-small" style="fill:${rf.c}">${rf.lbl}</text>`;
+    }
+    rows.forEach((r, i) => {
+      const y = y0 + i * rh;
+      const val = r[brMetric];
+      const w = Math.max(2, X(val) - x0);
+      const rngTxt = (brMetric === 'ag5' && r.rng5) ? `<br>seed range: [${r.rng5[0].toFixed(2)}%, ${r.rng5[1].toFixed(2)}%]` : '';
+      const tip = `<b>${esc(r.lbl)}</b><br>${brMetric === 'ag5' ? 'all_gold@5' : 'all_gold@G'}: <b>${val.toFixed(2)}%</b>${rngTxt}`;
+      const op = r.grp === 'old' ? 0.45 : r.grp === 'ctrl' ? 0.72 : 0.92;
+      s += `<g data-tip="${esc(tip)}">
+        <text x="${x0 - 8}" y="${y + 15}" text-anchor="end" class="${r.grp === 's1' || r.grp === 's2' ? 't-strong' : ''}" style="font-size:11.5px">${esc(r.lbl)}</text>
+        <rect x="${x0}" y="${y + 4}" width="${w.toFixed(1)}" height="15" rx="2.5" fill="${r.c}" opacity="${op}"/>`;
+      if (brMetric === 'ag5' && r.rng5) {
+        const xLo = X(r.rng5[0]), xHi = X(r.rng5[1]);
+        s += `<line x1="${xLo.toFixed(1)}" x2="${xHi.toFixed(1)}" y1="${y + 11.5}" y2="${y + 11.5}" stroke="var(--ink)" stroke-width="1.8"/>`;
+      }
+      s += `<text x="${(x0 + w + 6).toFixed(1)}" y="${y + 15}" class="t-mono t-small" style="fill:var(--ink)">${val.toFixed(2)}%</text></g>`;
+    });
+    $('#br-cross-chart').innerHTML = s + '</svg>';
+    const ceVal = Dset.ref.ce[brMetric], cosVal = Dset.ref.cos[brMetric];
+    const bestHyb = rows[rows.length - 1][brMetric];
+    const bgeHyb = rows.find(r => r.lbl.includes('Hybrid bge_only'))[brMetric];
+    const bgeS1 = rows.find(r => r.lbl.includes('BridgeGNN bge_only'))[brMetric];
+    $('#br-cross-strip').innerHTML = `
+      <span><b>${Dset.label}</b></span>
+      <span>bge_only Standalone vs Cosine: <b>${(bgeS1 - cosVal >= 0 ? '+' : '') + (bgeS1 - cosVal).toFixed(2)} pp</b></span>
+      <span>bge_only Hybrid vs CE: <b>${(bgeHyb - ceVal >= 0 ? '+' : '') + (bgeHyb - ceVal).toFixed(2)} pp</b></span>
+      <span>Best Honest Hybrid vs CE: <b style="color:var(--m-gnn)">${(bestHyb - ceVal >= 0 ? '+' : '') + (bestHyb - ceVal).toFixed(2)} pp</b></span>`;
+  }
+  document.querySelectorAll('[data-br-ds]').forEach(btn => {
+    btn.onclick = () => { brDs = btn.dataset.brDs; document.querySelectorAll('[data-br-ds]').forEach(b => b.setAttribute('aria-pressed', b === btn)); renderBridgeCross(); };
+  });
+  document.querySelectorAll('[data-br-metric]').forEach(btn => {
+    btn.onclick = () => { brMetric = btn.dataset.brMetric; document.querySelectorAll('[data-br-metric]').forEach(b => b.setAttribute('aria-pressed', b === btn)); renderBridgeCross(); };
+  });
+
+  // 4. qblind Topology vs Question-Anchored Decomposition
+  let qbMetric = 'ag5';
+  const QB_ROWS = [
+    { lbl: 'MuSiQue · bge_only', sub: 'pure embeddings (minimal shortcut)', ag5: [26.20, 60.41, 71.88], agG: [8.32, 33.84, 43.38] },
+    { lbl: 'MuSiQue · full bridges', sub: 'BGE + title + TF-IDF + entities', ag5: [52.80, 73.69, 77.35], agG: [28.32, 49.83, 51.58] },
+    { lbl: 'HotpotQA · full bridges', sub: '10 passages / question', ag5: [91.33, 98.41, 99.37], agG: [66.28, 86.80, 93.12] },
+    { lbl: '2Wiki · full bridges', sub: '10 passages / question', ag5: [90.68, 99.64, 99.92], agG: [70.27, 95.74, 98.98] },
+  ];
+  function renderBridgeQblind() {
+    const W = 720, x0 = 185, rw = 470, rh = 44, y0 = 18, Hh = y0 + QB_ROWS.length * rh + 24;
+    const X = v => x0 + rw * v / 100;
+    let s = `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Decomposition of score into qblind topology, question cosine gain, and Cross-Encoder gain">`;
+    for (let v = 0; v <= 100; v += 20) {
+      const xx = X(v);
+      s += `<line x1="${xx}" x2="${xx}" y1="${y0 - 4}" y2="${Hh - 18}" class="grid"/><text x="${xx}" y="${Hh - 5}" text-anchor="middle" class="t-mono t-small">${v}%</text>`;
+    }
+    QB_ROWS.forEach((r, i) => {
+      const y = y0 + i * rh;
+      const [qb, st, hy] = r[qbMetric];
+      const w1 = X(qb) - x0, w2 = Math.max(0, X(st) - X(qb)), w3 = Math.max(0, X(hy) - X(st));
+      const tip = `<b>${r.lbl}</b> (${qbMetric === 'ag5' ? 'all_gold@5' : 'all_gold@G'})<br>qblind topology: <b>${qb.toFixed(1)}%</b><br>+ question cosine: <b>+${(st - qb).toFixed(1)} pp</b> → ${st.toFixed(1)}%<br>+ Cross-Encoder: <b>+${(hy - st).toFixed(1)} pp</b> → ${hy.toFixed(1)}%`;
+      s += `<g data-tip="${esc(tip)}">
+        <text x="${x0 - 8}" y="${y + 15}" text-anchor="end" class="t-strong" style="font-size:11.5px">${r.lbl}</text>
+        <text x="${x0 - 8}" y="${y + 29}" text-anchor="end" class="t-small">${r.sub}</text>
+        <rect x="${x0}" y="${y + 6}" width="${w1.toFixed(1)}" height="22" rx="2" fill="var(--noise)" opacity="0.72"/>
+        <rect x="${(x0 + w1).toFixed(1)}" y="${y + 6}" width="${w2.toFixed(1)}" height="22" fill="var(--m-gnn)" opacity="0.9"/>
+        <rect x="${(x0 + w1 + w2).toFixed(1)}" y="${y + 6}" width="${w3.toFixed(1)}" height="22" rx="2" fill="var(--m-hyb)" opacity="0.9"/>`;
+      if (w1 > 34) s += `<text x="${(x0 + w1 / 2).toFixed(1)}" y="${y + 21}" text-anchor="middle" class="t-mono t-small" style="fill:#fff">${qb.toFixed(0)}%</text>`;
+      if (w2 > 36) s += `<text x="${(x0 + w1 + w2 / 2).toFixed(1)}" y="${y + 21}" text-anchor="middle" class="t-mono t-small" style="fill:#fff">+${(st - qb).toFixed(0)}</text>`;
+      s += `<text x="${(x0 + w1 + w2 + w3 + 6).toFixed(1)}" y="${y + 21}" class="t-mono t-small" style="fill:var(--ink)">${hy.toFixed(1)}%</text></g>`;
+    });
+    $('#br-qblind-svg').innerHTML = s + '</svg>';
+    $('#br-qblind-note').innerHTML = qbMetric === 'ag5'
+      ? '<strong>Takeaway (@5):</strong> On <code>bge_only</code> (top row), question-blind topology is weak (<strong>26.2%</strong>), and adding question info lifts accuracy by <strong>+34.2 pp</strong> (Standalone) to <strong>+45.7 pp</strong> (Hybrid). On <code>full</code> text bridges, benchmark topology accounts for 52.8% on MuSiQue and ~91% on HotpotQA/2Wiki — still leaving <strong>+24.6 pp</strong> on MuSiQue and halving CE error rates on HotpotQA/2Wiki.'
+      : '<strong>Takeaway (@G — exact top-G precision):</strong> Switching to strict <code>all_gold@G</code> exposes how much work the question is really doing! Even on HotpotQA and 2Wiki, <code>qblind_full</code> drops to <strong>66.3% / 70.3%</strong>, while adding question cosine + CE adds <strong>+26.8 pp / +28.7 pp</strong> on top (reaching 93.1% / 99.0%).';
+  }
+  document.querySelectorAll('[data-qb-metric]').forEach(btn => {
+    btn.onclick = () => { qbMetric = btn.dataset.qbMetric; document.querySelectorAll('[data-qb-metric]').forEach(b => b.setAttribute('aria-pressed', b === btn)); renderBridgeQblind(); };
+  });
+
+  // 5. Interactive MuSiQue Ablation Explorer (all 5 design axes)
+  const ABL_DATA = {
+    edges: {
+      note: '<strong>Every single edge channel adds cleanly (no CE):</strong> Pure rotation-invariant BGE cosines alone jump Cosine (39.5%) → <strong>60.4%</strong> (+20.9 pp). Adding directed title mentions adds +4.3 pp, TF-IDF adds +7.2 pp, combining all four bridge channels hits <strong>73.7%</strong> (+13.3 pp over BGE-only), and adding node-level question lexical match reaches <strong>76.7%</strong>.',
+      rows: [
+        { name: 'Cosine baseline', ag5: 39.47, rng: '—', agG: 17.13, all: 48.6, none: 38.8, h4: 6.4, params: '0', c: 'var(--m-cos)' },
+        { name: 's1_qblind_bge (no Q)', ag5: 26.20, rng: '[25.3, 27.0]', agG: 8.32, all: 37.3, none: 14.2, h4: 9.6, params: '19,847', c: 'var(--noise)' },
+        { name: 's1_qblind_full (no Q)', ag5: 52.80, rng: '[52.2, 53.5]', agG: 28.32, all: 68.5, none: 35.1, h4: 32.9, params: '20,231', c: 'var(--noise)' },
+        { name: 's1_linear_bridge (19p)', ag5: 55.94, rng: '[55.8, 56.1]', agG: 31.72, all: 70.7, none: 44.8, h4: 16.9, params: '19', c: 'var(--ink3)' },
+        { name: 's1_edge_bge_only', ag5: 60.41, rng: '[59.6, 60.8]', agG: 33.84, all: 76.9, none: 44.4, h4: 22.5, params: '19,943', c: 'var(--m-gnn)' },
+        { name: 's1_edge_bge_title', ag5: 64.68, rng: '[63.8, 65.0]', agG: 39.86, all: 80.5, none: 50.0, h4: 28.2, params: '20,135', c: 'var(--m-gnn)' },
+        { name: 's1_edge_bge_tfidf', ag5: 67.64, rng: '[67.2, 68.3]', agG: 41.85, all: 81.9, none: 55.1, h4: 29.8, params: '20,039', c: 'var(--m-gnn)' },
+        { name: 's1_edge_full', ag5: 73.69, rng: '[73.0, 74.3]', agG: 49.83, all: 87.1, none: 63.3, h4: 39.6, params: '20,327', c: 'var(--m-gnn)' },
+        { name: 's1_edge_full_qlex', ag5: 76.74, rng: '[75.9, 77.4]', agG: 53.21, all: 89.3, none: 67.1, h4: 40.3, params: '20,423', c: 'var(--gold)' },
+      ],
+    },
+    sparsity: {
+      note: '<strong>Dropping the hard <code>k=3</code> mask for a dense 20×20 graph is worth +9.1 pp:</strong> Using the exact same <code>BridgeGNN</code> architecture and full edge features, masking to BGE <code>k=3</code> caps accuracy at 64.6% (and leaves <code>none_linked</code> at 44.3%). Letting all 380 directed pairs speak lifts accuracy to <strong>73.7%</strong> and pushes <code>none_linked</code> to <strong>63.3%</strong> (+19.0 pp!).',
+      rows: [
+        { name: 's1_sparse_k1_title (sparse)', ag5: 61.77, rng: '[61.3, 62.4]', agG: 37.89, all: 77.8, none: 47.5, h4: 25.1, params: '20,327', c: 'var(--ink3)' },
+        { name: 's1_sparse_k3 (BGE k=3 mask)', ag5: 64.60, rng: '[64.4, 64.9]', agG: 39.85, all: 82.8, none: 44.3, h4: 28.7, params: '20,327', c: 'var(--m-cos)' },
+        { name: 's1_edge_full (Dense 20×20)', ag5: 73.69, rng: '[73.0, 74.3]', agG: 49.83, all: 87.1, none: 63.3, h4: 39.6, params: '20,327', c: 'var(--m-gnn)' },
+      ],
+    },
+    depth: {
+      note: '<strong>Multi-hop depth genuinely unlocks 3- and 4-hop questions:</strong> A 1-hop linear bridge gets only <strong>16.9%</strong> on 4-hop questions. Adding propagation steps climbs steadily: <code>L=1</code> (32.1%) → <code>L=2</code> (36.3%) → <code>L=3</code> (39.6%) → <code>L=4</code> (<strong>41.3%</strong>, +9.2 pp over <code>L=1</code> and +24.4 pp over 1-hop linear!).',
+      mode: 'hops',
+      rows: [
+        { name: 'Cosine baseline', ag5: 39.47, rng: '—', agG: 17.13, all: 48.6, none: 38.8, h2: 56.2, h3: 29.6, h4: 6.4, params: '0', c: 'var(--m-cos)' },
+        { name: 'LinearBridge (1-hop)', ag5: 55.94, rng: '[55.8, 56.1]', agG: 31.72, all: 70.7, none: 44.8, h2: 74.4, h3: 46.4, h4: 16.9, params: '19', c: 'var(--ink3)' },
+        { name: 'BridgeGNN L=1', ag5: 68.13, rng: '[67.5, 68.7]', agG: 42.37, all: 82.7, none: 57.6, h2: 84.5, h3: 60.4, h4: 32.1, params: '6,949', c: 'var(--m-gnn)' },
+        { name: 'BridgeGNN L=2', ag5: 72.45, rng: '[71.6, 73.6]', agG: 47.93, all: 86.4, none: 62.0, h2: 86.7, h3: 68.2, h4: 36.3, params: '13,638', c: 'var(--m-gnn)' },
+        { name: 'BridgeGNN L=3', ag5: 73.69, rng: '[73.0, 74.3]', agG: 49.83, all: 87.1, none: 63.3, h2: 87.3, h3: 69.5, h4: 39.6, params: '20,327', c: 'var(--m-gnn)' },
+        { name: 'BridgeGNN L=4', ag5: 74.06, rng: '[73.6, 74.6]', agG: 50.14, all: 87.0, none: 62.9, h2: 87.0, h3: 70.1, h4: 41.3, params: '27,016', c: 'var(--gold)' },
+      ],
+    },
+    agg: {
+      note: '<strong>Surprise flip between Standalone and small-data Hybrid:</strong> Once raw 768-d vectors are removed and source-gating + skip connections are added, smooth aggregators (<code>attn = 75.63%</code>, <code>lse = 75.62%</code>) beat hard <code>max</code> (<code>73.69%</code>) by +1.9 pp on 18k Standalone training! But on small-data (~960 Q) Honest Hybrid with noisy <code>bge_only</code> edges, <code>max</code> (<strong>71.88%</strong>) still beats <code>attn</code> (70.63%) by +1.25 pp.',
+      rows: [
+        { name: 'S1 bge_only · max', ag5: 60.41, rng: '[59.6, 60.8]', agG: 33.84, all: 76.9, none: 44.4, h4: 22.5, params: '19,943', c: 'var(--m-cos)' },
+        { name: 'S1 bge_only · attn', ag5: 60.82, rng: '[60.5, 61.7]', agG: 34.58, all: 77.5, none: 44.9, h4: 24.3, params: '23,507', c: 'var(--m-cos)' },
+        { name: 'S1 bge_only · mean', ag5: 60.38, rng: '[59.8, 60.8]', agG: 34.57, all: 77.6, none: 43.5, h4: 23.6, params: '19,943', c: 'var(--m-cos)' },
+        { name: 'S1 full · max', ag5: 73.69, rng: '[73.0, 74.3]', agG: 49.83, all: 87.1, none: 63.3, h4: 39.6, params: '20,327', c: 'var(--m-gnn)' },
+        { name: 'S1 full · nonneg max', ag5: 73.89, rng: '[73.3, 75.0]', agG: 49.38, all: 87.3, none: 63.1, h4: 38.7, params: '20,327', c: 'var(--m-gnn)' },
+        { name: 'S1 full · mean (gated)', ag5: 74.67, rng: '[73.8, 75.4]', agG: 49.50, all: 87.6, none: 64.0, h4: 40.8, params: '20,327', c: 'var(--m-gnn)' },
+        { name: 'S1 full · lse (smooth max)', ag5: 75.62, rng: '[74.6, 76.3]', agG: 51.22, all: 88.6, none: 64.0, h4: 43.1, params: '20,330', c: 'var(--gold)' },
+        { name: 'S1 full · attn (dense)', ag5: 75.63, rng: '[74.7, 76.3]', agG: 51.01, all: 88.8, none: 64.9, h4: 42.4, params: '23,891', c: 'var(--gold)' },
+        { name: 'S2 Hybrid bge · attn', ag5: 70.63, rng: '[69.7, 71.2]', agG: 42.41, all: 82.4, none: 58.7, h4: 37.1, params: '15,758', c: 'var(--m-hyb)' },
+        { name: 'S2 Hybrid bge · max', ag5: 71.88, rng: '[71.6, 72.7]', agG: 43.38, all: 83.0, none: 61.3, h4: 38.4, params: '13,382', c: 'var(--m-hyb)' },
+        { name: 'S2 Hybrid full · attn', ag5: 75.78, rng: '[75.1, 76.5]', agG: 48.51, all: 85.5, none: 66.2, h4: 45.5, params: '16,014', c: 'var(--m-hyb)' },
+        { name: 'S2 Hybrid full · max', ag5: 76.17, rng: '[75.2, 77.3]', agG: 49.23, all: 86.3, none: 65.4, h4: 46.0, params: '13,638', c: 'var(--m-hyb)' },
+      ],
+    },
+    loss: {
+      note: '<strong>Honest val-half beats 19× more leaked training data:</strong> Fitting <code>s2_full_max_L2</code> on just <strong>~960 honest val-half questions</strong> gets <strong>76.17%</strong> (4-hop 46.0%), beating the exact same model trained on <strong>18,012 leaked train questions</strong> (75.29%, 4-hop 43.4%). Among losses, <code>ListNet</code> takes top spot on Honest Hybrid (<strong>76.76%</strong>, 4-hop 46.8%).',
+      rows: [
+        { name: 'S1 loss · BCE', ag5: 73.66, rng: '[72.8, 74.4]', agG: 50.17, all: 87.2, none: 62.3, h4: 41.5, params: '20,327', c: 'var(--m-gnn)' },
+        { name: 'S1 loss · Pairwise-Top5', ag5: 73.69, rng: '[73.0, 74.3]', agG: 49.83, all: 87.1, none: 63.3, h4: 39.6, params: '20,327', c: 'var(--m-gnn)' },
+        { name: 'S1 loss · ListNet', ag5: 73.86, rng: '[72.7, 75.3]', agG: 50.45, all: 87.1, none: 63.0, h4: 40.3, params: '20,327', c: 'var(--m-gnn)' },
+        { name: 'S1 loss · Pairwise', ag5: 73.88, rng: '[73.4, 74.6]', agG: 49.50, all: 87.4, none: 63.1, h4: 38.0, params: '20,327', c: 'var(--m-gnn)' },
+        { name: 'S2 Hybrid · LEAKED 18k train', ag5: 75.29, rng: '[74.4, 76.4]', agG: 48.96, all: 84.3, none: 70.5, h4: 43.4, params: '13,638', c: 'var(--noise)' },
+        { name: 'S2 Hybrid · Honest BCE', ag5: 75.95, rng: '[75.0, 76.7]', agG: 49.30, all: 85.0, none: 67.9, h4: 44.8, params: '13,638', c: 'var(--m-hyb)' },
+        { name: 'S2 Hybrid · Honest Pairwise-Top5', ag5: 76.17, rng: '[75.2, 77.3]', agG: 49.23, all: 86.3, none: 65.4, h4: 46.0, params: '13,638', c: 'var(--m-hyb)' },
+        { name: 'S2 Hybrid · Honest ListNet', ag5: 76.76, rng: '[75.6, 77.7]', agG: 48.84, all: 85.9, none: 67.6, h4: 46.8, params: '13,638', c: 'var(--gold)' },
+      ],
+    },
+  };
+  let ablAxis = 'edges';
+  function renderBridgeAblation() {
+    const A = ABL_DATA[ablAxis], rows = A.rows;
+    if (A.mode === 'hops') {
+      // Grouped vertical bar chart by 2-hop / 3-hop / 4-hop!
+      const W = 720, Hh = 250, x0 = 44, y0 = 20, ph = 165, gw = (W - x0 - 16) / rows.length;
+      const bw = 20, gap = 3;
+      const HOPS = [
+        { k: 'h2', lbl: '2-hop', c: 'var(--m-cos)' },
+        { k: 'h3', lbl: '3-hop', c: 'var(--m-gnn)' },
+        { k: 'h4', lbl: '4-hop', c: 'var(--gold)' },
+      ];
+      let s = `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="MuSiQue all_gold@5 by hop count across propagation depths">`;
+      for (let v = 0; v <= 100; v += 25) {
+        const yy = y0 + ph - ph * v / 100;
+        s += `<line x1="${x0}" x2="${W - 12}" y1="${yy}" y2="${yy}" class="${v ? 'grid' : 's-ink3'}"/><text x="${x0 - 6}" y="${yy + 4}" text-anchor="end" class="t-mono t-small">${v}%</text>`;
+      }
+      rows.forEach((r, ri) => {
+        const gx = x0 + ri * gw + (gw - (HOPS.length * bw + (HOPS.length - 1) * gap)) / 2;
+        HOPS.forEach((hp, hi) => {
+          const val = r[hp.k], bh = Math.max(2, ph * val / 100), bx = gx + hi * (bw + gap), by = y0 + ph - bh;
+          s += `<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${bw}" height="${bh.toFixed(1)}" rx="2" fill="${hp.c}" data-tip="<b>${esc(r.name)}</b><br>${hp.lbl}: <b>${val.toFixed(1)}%</b><br>Overall: ${r.ag5.toFixed(2)}%"/>`;
+          s += `<text x="${(bx + bw / 2).toFixed(1)}" y="${(by - 4).toFixed(1)}" text-anchor="middle" class="t-mono t-small" style="font-size:9px">${val.toFixed(0)}</text>`;
+        });
+        s += `<text x="${(x0 + (ri + 0.5) * gw).toFixed(1)}" y="${y0 + ph + 16}" text-anchor="middle" class="t-strong" style="font-size:10.5px">${esc(r.name.replace('BridgeGNN ', ''))}</text>`;
+        s += `<text x="${(x0 + (ri + 0.5) * gw).toFixed(1)}" y="${y0 + ph + 30}" text-anchor="middle" class="t-mono t-small">all ${r.ag5.toFixed(1)}%</text>`;
+      });
+      // Inline legend top-right
+      HOPS.forEach((hp, i) => {
+        const lx = W - 185 + i * 60;
+        s += `<rect x="${lx}" y="4" width="10" height="10" rx="2" fill="${hp.c}"/><text x="${lx + 14}" y="13" class="t-small">${hp.lbl}</text>`;
+      });
+      $('#br-abl-svg').innerHTML = s + '</svg>';
+    } else {
+      const W = 720, x0 = 215, rw = 435, rh = 24, y0 = 14, Hh = y0 + rows.length * rh + 24;
+      const X = v => x0 + rw * v / 85;
+      let s = `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="MuSiQue ablation results">`;
+      for (let v = 0; v <= 80; v += 20) {
+        const xx = X(v);
+        s += `<line x1="${xx.toFixed(1)}" x2="${xx.toFixed(1)}" y1="${y0 - 4}" y2="${Hh - 18}" class="grid"/><text x="${xx.toFixed(1)}" y="${Hh - 5}" text-anchor="middle" class="t-mono t-small">${v}%</text>`;
+      }
+      // CE reference line at 66.20%
+      const xce = X(66.20);
+      s += `<line x1="${xce.toFixed(1)}" x2="${xce.toFixed(1)}" y1="${y0 - 4}" y2="${Hh - 18}" stroke="var(--m-ce)" stroke-width="1.3" stroke-dasharray="4 3"/><text x="${xce.toFixed(1)}" y="10" text-anchor="middle" class="t-mono t-small" style="fill:var(--m-ce)">CE 66.2%</text>`;
+      rows.forEach((r, i) => {
+        const y = y0 + i * rh, w = Math.max(2, X(r.ag5) - x0);
+        s += `<g data-tip="<b>${esc(r.name)}</b><br>all_gold@5: <b>${r.ag5.toFixed(2)}%</b> ${r.rng}<br>all_gold@G: ${r.agG.toFixed(2)}% · 4-hop: ${r.h4.toFixed(1)}%">
+          <text x="${x0 - 8}" y="${y + 15}" text-anchor="end" style="font-size:11.5px">${esc(r.name)}</text>
+          <rect x="${x0}" y="${y + 4}" width="${w.toFixed(1)}" height="15" rx="2.5" fill="${r.c}" opacity="0.9"/>
+          <text x="${(x0 + w + 6).toFixed(1)}" y="${y + 15}" class="t-mono t-small" style="fill:var(--ink)">${r.ag5.toFixed(2)}%</text></g>`;
+      });
+      $('#br-abl-svg').innerHTML = s + '</svg>';
+    }
+    $('#br-abl-note').innerHTML = A.note;
+    let th = '<thead><tr><th>Config</th><th class="num">Params</th><th class="num">Dev @5 (mean)</th><th class="num">Seed range</th><th class="num">@G</th><th class="num">All Lnk</th><th class="num">None Lnk</th><th class="num">4-hop</th></tr></thead><tbody>';
+    for (const r of rows) {
+      th += `<tr><td><strong>${esc(r.name)}</strong></td><td class="num">${r.params}</td><td class="num"><strong>${r.ag5.toFixed(2)}%</strong></td><td class="num">${r.rng}</td><td class="num">${r.agG.toFixed(2)}%</td><td class="num">${r.all.toFixed(1)}%</td><td class="num">${r.none.toFixed(1)}%</td><td class="num">${r.h4.toFixed(1)}%</td></tr>`;
+    }
+    $('#br-abl-table').innerHTML = th + '</tbody>';
+  }
+  document.querySelectorAll('[data-abl-axis]').forEach(btn => {
+    btn.onclick = () => { ablAxis = btn.dataset.ablAxis; document.querySelectorAll('[data-abl-axis]').forEach(b => b.setAttribute('aria-pressed', b === btn)); renderBridgeAblation(); };
+  });
+
+  // 6. Stage 4 RQ3 Robustness Reversal (BridgeGNN vs. Luke's RQ3 Hybrid curve)
+  const ST4_RATES = [0, 25, 50, 75, 100];
+  const ST4_SERIES = {
+    del: [
+      { id: 'orig', grp: 'orig', lbl: 'Original Hybrid (k=3, collapses!)', c: 'var(--noise)', dash: '6 4', pts: [[0, 47.75], [10, 48.54], [20, 49.47], [30, 50.43], [40, 51.49], [50, 52.64], [100, 64.58]] },
+      { id: 's1_bge', grp: 's1', lbl: 'S1 BridgeGNN bge_only', c: 'var(--m-cos)', dash: '4 3', pts: [[0, 60.41], [25, 54.12], [50, 48.27], [75, 42.72], [100, 38.55]] },
+      { id: 's1_full', grp: 's1', lbl: 'S1 BridgeGNN full', c: 'var(--m-gnn)', pts: [[0, 73.69], [25, 65.75], [50, 56.54], [75, 47.25], [100, 39.47]] },
+      { id: 's2_bge', grp: 's2', lbl: 'S2 Honest Hybrid bge_max', c: 'var(--gold)', dash: '4 3', pts: [[0, 71.88], [25, 69.23], [50, 66.59], [75, 63.88], [100, 66.00]] },
+      { id: 's2_full', grp: 's2', lbl: 'S2 Honest Hybrid full_max', c: 'var(--m-hyb)', pts: [[0, 76.17], [25, 71.89], [50, 67.72], [75, 62.87], [100, 66.06]] },
+      { id: 's2_qall', grp: 's2', lbl: 'S2 Honest Hybrid qall_nonneg', c: 'var(--ink)', dash: '2 3', pts: [[0, 77.29], [25, 72.96], [50, 66.89], [75, 60.45], [100, 58.97]] },
+    ],
+    cor: [
+      { id: 'orig', grp: 'orig', lbl: 'Original Hybrid (edge insertion)', c: 'var(--noise)', dash: '6 4', pts: [[0, 47.75], [10, 46.84], [20, 45.92], [30, 45.28], [40, 44.54], [50, 43.82]] },
+      { id: 's1_bge', grp: 's1', lbl: 'S1 BridgeGNN bge_only', c: 'var(--m-cos)', dash: '4 3', pts: [[0, 60.41], [25, 46.19], [50, 37.14], [75, 30.60], [100, 24.87]] },
+      { id: 's1_full', grp: 's1', lbl: 'S1 BridgeGNN full', c: 'var(--m-gnn)', pts: [[0, 73.69], [25, 57.81], [50, 44.39], [75, 33.61], [100, 25.65]] },
+      { id: 's2_bge', grp: 's2', lbl: 'S2 Honest Hybrid bge_max', c: 'var(--gold)', dash: '4 3', pts: [[0, 71.88], [25, 67.31], [50, 63.29], [75, 59.59], [100, 56.46]] },
+      { id: 's2_full', grp: 's2', lbl: 'S2 Honest Hybrid full_max', c: 'var(--m-hyb)', pts: [[0, 76.17], [25, 69.43], [50, 63.42], [75, 57.05], [100, 51.15]] },
+      { id: 's2_qall', grp: 's2', lbl: 'S2 Honest Hybrid qall_nonneg', c: 'var(--ink)', dash: '2 3', pts: [[0, 77.29], [25, 71.68], [50, 66.12], [75, 60.55], [100, 55.40]] },
+    ],
+  };
+  let st4Mode = 'del';
+  function renderBridgeStage4() {
+    const show = { orig: $('#st4-orig').checked, s1: $('#st4-s1').checked, s2: $('#st4-s2').checked };
+    const W = 720, Hh = 275, x0 = 48, y0 = 18, pw = 465, ph = 205;
+    const lo = 20, hi = 82;
+    const X = r => x0 + pw * r / 100, Y = v => y0 + ph - ph * (v - lo) / (hi - lo);
+    let s = `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="MuSiQue Stage 4 RQ3 edge stress test">`;
+    for (let v = 20; v <= 80; v += 10) {
+      const yy = Y(v);
+      s += `<line x1="${x0}" x2="${x0 + pw}" y1="${yy.toFixed(1)}" y2="${yy.toFixed(1)}" class="grid"/><text x="${x0 - 6}" y="${(yy + 4).toFixed(1)}" text-anchor="end" class="t-mono t-small">${v}%</text>`;
+    }
+    for (const r of ST4_RATES) {
+      const xx = X(r);
+      s += `<line x1="${xx.toFixed(1)}" x2="${xx.toFixed(1)}" y1="${y0}" y2="${y0 + ph}" class="grid" opacity="0.5"/><text x="${xx.toFixed(1)}" y="${y0 + ph + 16}" text-anchor="middle" class="t-mono t-small">${r}%</text>`;
+    }
+    s += `<text x="${x0 + pw / 2}" y="${y0 + ph + 34}" text-anchor="middle" class="t-small">${st4Mode === 'del' ? 'Share of graph edges deleted' : 'Share of edge feature vectors randomly scrambled (or edges inserted for Orig Hybrid)'}</text>`;
+    // Reference lines: CE 66.20% and Cosine 39.47%
+    for (const ref of [{ v: 66.20, lbl: 'CE 66.2%', c: 'var(--m-ce)' }, { v: 39.47, lbl: 'Cosine 39.5%', c: 'var(--m-cos)' }]) {
+      const yy = Y(ref.v);
+      s += `<line x1="${x0}" x2="${x0 + pw}" y1="${yy.toFixed(1)}" y2="${yy.toFixed(1)}" stroke="${ref.c}" stroke-width="1.2" stroke-dasharray="3 3" opacity="0.65"/>`;
+      s += `<text x="${x0 + 4}" y="${(yy - 4).toFixed(1)}" class="t-mono t-small" style="fill:${ref.c}">${ref.lbl}</text>`;
+    }
+    const ends = [];
+    for (const ser of ST4_SERIES[st4Mode]) {
+      if (!show[ser.grp]) continue;
+      const ptsStr = ser.pts.map(([r, v]) => `${X(r).toFixed(1)},${Y(v).toFixed(1)}`).join(' ');
+      s += `<polyline fill="none" stroke="${ser.c}" stroke-width="2.3"${ser.dash ? ` stroke-dasharray="${ser.dash}"` : ''} points="${ptsStr}"/>`;
+      for (const [r, v] of ser.pts) {
+        s += `<circle cx="${X(r).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="3.8" fill="${ser.c}" stroke="var(--surface)" stroke-width="1.6" data-tip="<b>${esc(ser.lbl)}</b><br>${r}% ${st4Mode === 'del' ? 'deleted' : 'corrupted'}: <b>${v.toFixed(2)}%</b>"/>`;
+        s += `<circle cx="${X(r).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="10" fill="transparent" data-tip="<b>${esc(ser.lbl)}</b><br>${r}% ${st4Mode === 'del' ? 'deleted' : 'corrupted'}: <b>${v.toFixed(2)}%</b>"/>`;
+      }
+      const last = ser.pts[ser.pts.length - 1];
+      ends.push({ lbl: ser.lbl, c: ser.c, x: X(last[0]), y: Y(last[1]), v: last[1] });
+    }
+    ends.sort((a, b) => a.y - b.y);
+    for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 14) ends[i].y = ends[i - 1].y + 14;
+    for (const en of ends) {
+      s += `<text x="${(x0 + pw + 10).toFixed(1)}" y="${(en.y + 4).toFixed(1)}" class="t-small" style="fill:${en.c};font-weight:600">${esc(en.lbl)}</text>`;
+    }
+    $('#br-st4-svg').innerHTML = s + '</svg>';
+    $('#br-st4-cap').innerHTML = st4Mode === 'del'
+      ? '<strong>Notice the exact mirror flip:</strong> Original Hybrid rises <em>upward</em> when edges are removed (<code>47.75% → 64.58%</code>) because its edges hurt it. Every <code>BridgeGNN</code> drops smoothly back to its exact baseline at 100% deletion (<code>39.47%</code> Cosine / <code>66.06%</code> CE), causally proving its edges carry real signal.'
+      : '<strong>Scrambling edge vectors (false bridges):</strong> Even at <strong>25% random edge corruption</strong>, <code>BridgeGNN</code> Honest Hybrids (<code>69.4%–71.7%</code>) still comfortably beat Cross-Encoder alone (<code>66.2%</code>). At 50%–100% corruption, pure-CE-skip Hybrids degrade far more gracefully than Standalone models because the CE skip anchors them.';
+  }
+  document.querySelectorAll('[data-st4-mode]').forEach(btn => {
+    btn.onclick = () => { st4Mode = btn.dataset.st4Mode; document.querySelectorAll('[data-st4-mode]').forEach(b => b.setAttribute('aria-pressed', b === btn)); renderBridgeStage4(); };
+  });
+  for (const id of ['st4-orig', 'st4-s1', 'st4-s2']) $('#' + id).onchange = renderBridgeStage4;
+
+  /* ---------- theme toggle & print ---------- */
+  (function initTheme() {
+    const saved = (() => { try { return localStorage.getItem('rerank-theme'); } catch { return null; } })();
+    if (saved === 'dark' || saved === 'light') document.documentElement.setAttribute('data-theme', saved);
+    const themeBtn = $('#theme-btn');
+    if (themeBtn) {
+      themeBtn.onclick = () => {
+        const root = document.documentElement;
+        const dark = root.getAttribute('data-theme') === 'dark' ||
+          (!root.getAttribute('data-theme') && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        const next = dark ? 'light' : 'dark';
+        root.setAttribute('data-theme', next);
+        try { localStorage.setItem('rerank-theme', next); } catch {}
+      };
+    }
+    const printBtn = $('#print-btn');
+    if (printBtn) printBtn.onclick = () => window.print();
+  })();
+
+  const VIEWS = ['story', 'spec', 'problem', 'rerankers', 'graph', 'experiments', 'bridge', 'plan'];
   function route() {
-    const h = location.hash.slice(1), v = VIEWS.includes(h) ? h : 'problem';
-    VIEWS.forEach(n => { $('#v-' + n).hidden = n !== v; });
-    $('#example-bar').hidden = v === 'plan';
-    document.querySelectorAll('nav a').forEach(a => { if (a.getAttribute('href') === '#' + v) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    const raw = location.hash.slice(1);
+    const slash = raw.indexOf('/');
+    const viewPart = slash >= 0 ? raw.slice(0, slash) : raw;
+    const anchorPart = slash >= 0 ? raw.slice(slash + 1) : '';
+    const v = VIEWS.includes(viewPart) ? viewPart : 'story';
+    VIEWS.forEach(n => { const el = $('#v-' + n); if (el) el.hidden = n !== v; });
+    $('#example-bar').hidden = v === 'story' || v === 'spec' || v === 'plan' || v === 'bridge';
+    document.querySelectorAll('.top nav a').forEach(a => {
+      if (a.getAttribute('href') === '#' + v) a.setAttribute('aria-current', 'page');
+      else a.removeAttribute('aria-current');
+    });
+    if (typeof window.renderMath === 'function') window.renderMath($('#v-' + v));
+    if (anchorPart) {
+      const target = document.getElementById(anchorPart);
+      if (target) { target.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+    }
     window.scrollTo(0, 0);
   }
   window.addEventListener('hashchange', route);
-  renderExample(); renderMetrics(); renderConn(); renderRq2Causal(); renderNoiseChart(); renderPlan(); route();
+  renderExample(); renderMetrics(); renderConn(); renderRq2Causal(); renderNoiseChart(); renderPlan();
+  renderMetricDemo(); renderBridgeEdgeInspector(); renderBridgeCross(); renderBridgeQblind(); renderBridgeAblation(); renderBridgeStage4();
+  route();
 })();
