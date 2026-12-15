@@ -335,6 +335,21 @@ html { scroll-behavior: smooth; }
   .figbox, .card, .tbl, details.qa-item { break-inside: avoid; }
 }
 /* === END CSS: DOC_VIEWS === */
+
+/* === BEGIN CSS: CHEATSHEET_EXTRAS === */
+.cs-badge { display: inline-block; font-family: var(--mono); font-size: 0.7rem; font-weight: 600; padding: 0.12rem 0.42rem; border-radius: 4px; vertical-align: middle; }
+.cs-badge.novel { background: var(--b-green); color: var(--green); border: 1px solid var(--green); }
+.cs-badge.warn { background: var(--b-pink); color: var(--rose); border: 1px solid var(--rose); }
+.cs-badge.base { background: var(--b-blue); color: var(--blue); border: 1px solid var(--blue); }
+.cs-purpose-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.55rem 0.9rem; font-size: 0.87rem; }
+.cs-purpose-item { background: var(--bg); border: 1px solid var(--line2); border-radius: 6px; padding: 0.55rem 0.75rem; color: var(--ink2); }
+.cs-purpose-item strong { color: var(--ink); }
+.cs-num-tag { display: inline-flex; align-items: center; justify-content: center; width: 1.25rem; height: 1.25rem; border-radius: 999px; background: var(--ink); color: var(--bg); font-family: var(--mono); font-size: 0.7rem; font-weight: 700; margin-right: 0.35rem; flex-shrink: 0; }
+.cs-three-col { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.8rem; align-items: start; }
+@media (max-width: 900px) {
+  .cs-purpose-grid, .cs-three-col { grid-template-columns: minmax(0, 1fr); }
+}
+/* === END CSS: CHEATSHEET_EXTRAS === */
 </style>
 </head>
 <body>
@@ -344,6 +359,7 @@ html { scroll-behavior: smooth; }
     <div class="brand">Multi-hop reranking <span>· CS 682 project</span></div>
     <nav aria-label="Site navigation">
       <a href="#story">Story</a>
+      <a href="#cheatsheet">Cheat sheet</a>
       <a href="#spec">Tech spec</a>
       <span class="nav-sep" aria-hidden="true"></span>
       <a href="#problem">Problem</a>
@@ -480,22 +496,22 @@ html { scroll-behavior: smooth; }
             <!-- Gold nodes P1, P2, P3 -->
             <circle cx="231" cy="98" r="13" fill="var(--gold)" stroke="var(--ink)" stroke-width="1.5"/>
             <text x="231" y="102" text-anchor="middle" class="t-strong" style="fill:var(--gold-ink)">P1</text>
-            <text x="231" y="124" text-anchor="middle" class="t-dim"><strong>Hoover Dam</strong></text>
+            <text x="231" y="124" text-anchor="middle" class="t-dim"><tspan font-weight="600">Hoover Dam</tspan></text>
             <text x="231" y="136" text-anchor="middle" class="t-dim">names architect</text>
 
             <circle cx="402" cy="76" r="13" fill="var(--gold)" stroke="var(--ink)" stroke-width="1.5"/>
             <text x="402" y="80" text-anchor="middle" class="t-strong" style="fill:var(--gold-ink)">P2</text>
-            <text x="402" y="102" text-anchor="middle" class="t-dim"><strong>Architect bio</strong></text>
+            <text x="402" y="102" text-anchor="middle" class="t-dim"><tspan font-weight="600">Architect bio</tspan></text>
             <text x="402" y="114" text-anchor="middle" class="t-dim">names son</text>
 
             <circle cx="576" cy="98" r="13" fill="var(--gold)" stroke="var(--ink)" stroke-width="1.5"/>
             <text x="576" y="102" text-anchor="middle" class="t-strong" style="fill:var(--gold-ink)">P3</text>
-            <text x="576" y="124" text-anchor="middle" class="t-dim"><strong>Son &amp; wife bio</strong></text>
+            <text x="576" y="124" text-anchor="middle" class="t-dim"><tspan font-weight="600">Son &amp; wife bio</tspan></text>
             <text x="576" y="136" text-anchor="middle" class="t-dim">birth year (answer!)</text>
 
             <!-- Missed label -->
             <rect x="448" y="16" width="275" height="32" rx="5" fill="var(--gold-soft)" stroke="var(--gold)" stroke-width="1.2"/>
-            <text x="585" y="36" text-anchor="middle" class="t-dim" style="fill:var(--ink)"><strong>Low cosine to Q</strong> — missed without passage links</text>
+            <text x="585" y="36" text-anchor="middle" class="t-dim" style="fill:var(--ink)"><tspan font-weight="600">Low cosine to Q</tspan> — missed without passage links</text>
           </svg>
           <div class="figcap"><strong>Figure 1 · The Multi-Hop Trap:</strong> Cosine search around \(Q\) easily grabs \(P_1\) and topically similar distractors (<em>D1–D3</em>), while \(P_2\) and \(P_3\) sit far away on the sphere. A graph reranker aims to walk the stepping-stone chain \(P_1 \to P_2 \to P_3\).</div>
         </div>
@@ -2456,6 +2472,822 @@ html { scroll-behavior: smooth; }
   </div>
 </section>
 <!-- === END MODULE: TECH_SPEC === -->
+
+<!-- === BEGIN MODULE: CHEATSHEET (Visual Architecture, Attention & Training Cheat-Sheet) === -->
+<section class="view doc-view" id="v-cheatsheet" hidden>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <marker id="cs-ar" viewBox="0 0 10 10" refX="8.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M0 0.8L9 5L0 9.2z" fill="var(--ink)"/></marker>
+      <marker id="cs-ar-gold" viewBox="0 0 10 10" refX="8.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M0 0.8L9 5L0 9.2z" fill="var(--gold)"/></marker>
+      <marker id="cs-ar-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M0 0.8L9 5L0 9.2z" fill="var(--green)"/></marker>
+      <marker id="cs-ar-rose" viewBox="0 0 10 10" refX="8.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M0 0.8L9 5L0 9.2z" fill="var(--rose)"/></marker>
+      <marker id="cs-ar-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M0 0.8L9 5L0 9.2z" fill="var(--blue)"/></marker>
+      <marker id="cs-ar-purple" viewBox="0 0 10 10" refX="8.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M0 0.8L9 5L0 9.2z" fill="var(--purple)"/></marker>
+    </defs>
+  </svg>
+
+  <div class="doc-shell">
+    <aside class="doc-toc" role="navigation" aria-label="Cheat-sheet contents">
+      <div class="toc-hdr">1. Graph Attention</div>
+      <a href="#cheatsheet/cs-attn">General GAT vs. BridgeGNN</a>
+      <a href="#cheatsheet/cs-edge-weight">How 8-d Edge Vectors Weight Messages</a>
+      <div class="toc-hdr">2. Data &amp; Inputs</div>
+      <a href="#cheatsheet/cs-datasets">Dataset &amp; Split Structure</a>
+      <a href="#cheatsheet/cs-gat-in">PassageGAT Inputs</a>
+      <a href="#cheatsheet/cs-bg-in">BridgeGNN 3 Input Wires + Ch 4–7</a>
+      <div class="toc-hdr">3. Model Wiring</div>
+      <a href="#cheatsheet/cs-gat-wire">PassageGAT Wiring &amp; Purpose</a>
+      <a href="#cheatsheet/cs-bg-wire">BridgeGNN Wiring &amp; Purpose</a>
+      <div class="toc-hdr">4. Training</div>
+      <a href="#cheatsheet/cs-train">Training Pipelines &amp; Losses</a>
+    </aside>
+
+    <article>
+      <header class="doc-head">
+        <div class="eyebrow">Visual Reference Cheat-Sheet · CS 682 Final Project (All Four Collaborators)</div>
+        <h1>Graph Attention, Data Flow, Wiring &amp; Training — At a Glance</h1>
+        <p>A diagram-first pocket guide answering the three core technical questions for poster Q&amp;A: <strong>(1)</strong> how graph attention &amp; edge-vector weighting work, <strong>(2)</strong> what data structures go into <code>PassageGAT</code> vs. <code>BridgeGNN</code> and how every block is wired, and <strong>(3)</strong> exactly how each model was trained.</p>
+        <div class="quick-links">
+          <a class="pill-link" href="#story">← Back to Narrative Story</a>
+          <a class="pill-link" href="#spec">Full Technical Spec &amp; Results →</a>
+          <a class="pill-link" href="#graph">Interactive GAT Toy →</a>
+        </div>
+      </header>
+
+      <!-- ================================================================== -->
+      <!-- SECTION 1: HOW GRAPH ATTENTION & EDGE WEIGHTING WORK -->
+      <!-- ================================================================== -->
+      <section id="cs-attn">
+        <div class="eyebrow">Part 1 · Mechanism</div>
+        <h2>1. How Graph Attention Works: General Case vs. <code>PassageGAT</code> vs. <code>BridgeGNN</code></h2>
+        <p>Stack a question's \(N\) candidate passages as rows of a matrix \(H \in \mathbb{R}^{N \times d}\). A normal MLP transforms each row independently (\(H W^\top\)). <strong>Graph attention</strong> lets rows talk to each other: each receiver passage \(j\) collects transformed vectors from its allowed senders \(i \in \mathcal{N}(j)\) and blends them with softmax weights \(\alpha_{ij}\) that sum to 1 — spreading evidence 1 hop per layer.</p>
+
+        <!-- SVG 1: Three-way comparison of Graph Attention -->
+        <div class="figbox">
+          <svg viewBox="0 0 840 318" role="img" aria-label="Three-panel comparison: A General Graph Attention, B PassageGAT static unweighted GATConv v1, and C BridgeGNN dense edge-conditioned source-gated message passing.">
+            <!-- PANEL A: GENERAL GRAPH ATTENTION -->
+            <rect x="4" y="6" width="262" height="306" rx="8" fill="var(--bg)" stroke="var(--blue)" stroke-width="1.4"/>
+            <text x="135" y="26" text-anchor="middle" class="t-strong" style="font-size:12px;fill:var(--blue)">A. General Graph Attention</text>
+            <text x="135" y="40" text-anchor="middle" class="t-dim">Rows = passages · Cols = features</text>
+
+            <!-- Mini graph: i1, i2, i3 -> j -->
+            <circle cx="52" cy="78" r="13" fill="var(--gold-soft)" stroke="var(--gold)" stroke-width="1.4"/>
+            <text x="52" y="82" text-anchor="middle" class="t-mono" style="font-weight:600">i₁</text>
+            <circle cx="135" cy="72" r="13" fill="var(--surface)" stroke="var(--ink3)" stroke-width="1.3"/>
+            <text x="135" y="76" text-anchor="middle" class="t-mono">i₂</text>
+            <circle cx="218" cy="78" r="13" fill="var(--surface)" stroke="var(--ink3)" stroke-width="1.3"/>
+            <text x="218" y="82" text-anchor="middle" class="t-mono">i₃</text>
+
+            <line x1="62" y1="88" x2="122" y2="124" stroke="var(--gold)" stroke-width="2.2" marker-end="url(#cs-ar-gold)"/>
+            <line x1="135" y1="86" x2="135" y2="118" stroke="var(--ink3)" stroke-width="1.3" marker-end="url(#cs-ar)"/>
+            <line x1="208" y1="88" x2="148" y2="124" stroke="var(--ink3)" stroke-width="1.3" marker-end="url(#cs-ar)"/>
+            <text x="76" y="114" class="t-mono" style="fill:var(--gold);font-weight:600">α₁ⱼ</text>
+            <text x="142" y="107" class="t-mono">α₂ⱼ</text>
+            <text x="184" y="114" class="t-mono">α₃ⱼ</text>
+
+            <circle cx="135" cy="136" r="15" fill="var(--b-blue)" stroke="var(--blue)" stroke-width="1.6"/>
+            <text x="135" y="140" text-anchor="middle" class="t-strong">j</text>
+
+            <!-- 3 Step boxes -->
+            <rect x="18" y="164" width="234" height="36" rx="5" fill="var(--surface)" stroke="var(--line)"/>
+            <text x="26" y="179" class="t-strong" style="font-size:10.5px">1. Score neighbors i ∈ N(j)</text>
+            <text x="26" y="193" class="t-mono">e_ij = compat(h_i, h_j) · non-edge = -∞</text>
+
+            <rect x="18" y="208" width="234" height="36" rx="5" fill="var(--surface)" stroke="var(--line)"/>
+            <text x="26" y="223" class="t-strong" style="font-size:10.5px">2. Normalize via Softmax</text>
+            <text x="26" y="237" class="t-mono">α_ij = softmax_i(e_ij),  Σ_i α_ij = 1</text>
+
+            <rect x="18" y="252" width="234" height="46" rx="5" fill="var(--b-blue)" stroke="var(--blue)" stroke-width="1.1"/>
+            <text x="26" y="267" class="t-strong" style="font-size:10.5px">3. Weighted Avg (1 Layer = 1 Hop)</text>
+            <text x="26" y="281" class="t-mono">h'_j = Σ_i α_ij (W h_i)</text>
+            <text x="26" y="293" class="t-dim">Matrix form: H' = σ(A · H Wᵀ)</text>
+
+            <!-- PANEL B: PASSAGEGAT (GATConv v1) -->
+            <rect x="278" y="6" width="268" height="306" rx="8" fill="var(--bg)" stroke="var(--rose)" stroke-width="1.4"/>
+            <text x="412" y="26" text-anchor="middle" class="t-strong" style="font-size:12px;fill:var(--rose)">B. PassageGAT (GATConv v1)</text>
+            <text x="412" y="40" text-anchor="middle" class="t-dim">Sparse k=3 · unweighted · static attention</text>
+
+            <!-- Static attention diagram -->
+            <rect x="292" y="52" width="240" height="58" rx="5" fill="var(--surface)" stroke="var(--rose)" stroke-width="1.2"/>
+            <text x="412" y="68" text-anchor="middle" class="t-strong" style="font-size:10.5px">Additive Score (No Edge Weights!)</text>
+            <text x="412" y="84" text-anchor="middle" class="t-mono">e_ij = LeakyReLU(a_dᵀWh_j + a_sᵀWh_i)</text>
+            <text x="412" y="100" text-anchor="middle" class="t-dim" style="fill:var(--rose)">a_dᵀWh_j is constant over i → cancels in softmax!</text>
+
+            <!-- Arrow down -->
+            <line x1="412" y1="110" x2="412" y2="128" stroke="var(--rose)" stroke-width="1.5" marker-end="url(#cs-ar-rose)"/>
+
+            <!-- Consequence boxes -->
+            <rect x="292" y="132" width="240" height="50" rx="5" fill="var(--b-pink)" stroke="var(--rose)" stroke-width="1.1"/>
+            <text x="300" y="148" class="t-strong" style="font-size:10.5px;fill:var(--rose)">Bug 1 · Static Attention Ties (34.2%)</text>
+            <text x="300" y="162" class="t-dim">Nodes sharing neighborhood N(j₁)=N(j₂)</text>
+            <text x="300" y="175" class="t-dim">get identical α_ij → identical final logit!</text>
+
+            <rect x="292" y="190" width="240" height="50" rx="5" fill="var(--b-pink)" stroke="var(--rose)" stroke-width="1.1"/>
+            <text x="300" y="206" class="t-strong" style="font-size:10.5px;fill:var(--rose)">Bug 2 · Noisy Unweighted k=3 Mask</text>
+            <text x="300" y="220" class="t-dim">Cosine picks top-3, then is discarded.</text>
+            <text x="300" y="233" class="t-dim">~4 of 5 gold edges point to distractors.</text>
+
+            <rect x="292" y="248" width="240" height="50" rx="5" fill="var(--b-pink)" stroke="var(--rose)" stroke-width="1.1"/>
+            <text x="300" y="264" class="t-strong" style="font-size:10.5px;fill:var(--rose)">Bug 3 · Overwrites Own Signal</text>
+            <text x="300" y="278" class="t-dim">No skip connection: averaging drowns</text>
+            <text x="300" y="291" class="t-dim">unlinked gold (39.6% → 16.0%) &amp; blurs CE.</text>
+
+            <!-- PANEL C: BRIDGEGNN -->
+            <rect x="558" y="6" width="278" height="306" rx="8" fill="var(--b-layer)" stroke="var(--green)" stroke-width="1.6"/>
+            <text x="697" y="26" text-anchor="middle" class="t-strong" style="font-size:12px;fill:var(--green)">C. BridgeGNN (Edge-Gated MPNN)</text>
+            <text x="697" y="40" text-anchor="middle" class="t-dim">Dense N×N · 8-d edge vector · source gate</text>
+
+            <!-- 3 inputs into pair_raw -->
+            <rect x="570" y="54" width="74" height="30" rx="4" fill="var(--b-blue)" stroke="var(--blue)"/>
+            <text x="607" y="68" text-anchor="middle" class="t-mono" style="font-weight:600">W_s h_i</text>
+            <text x="607" y="79" text-anchor="middle" class="t-dim" style="font-size:8.5px">sender</text>
+
+            <rect x="652" y="54" width="74" height="30" rx="4" fill="var(--b-blue)" stroke="var(--blue)"/>
+            <text x="689" y="68" text-anchor="middle" class="t-mono" style="font-weight:600">W_d h_j</text>
+            <text x="689" y="79" text-anchor="middle" class="t-dim" style="font-size:8.5px">receiver</text>
+
+            <rect x="734" y="54" width="92" height="30" rx="4" fill="var(--b-green)" stroke="var(--green)" stroke-width="1.4"/>
+            <text x="780" y="68" text-anchor="middle" class="t-mono" style="font-weight:600;fill:var(--green)">EdgeMLP(e_ij)</text>
+            <text x="780" y="79" text-anchor="middle" class="t-dim" style="font-size:8.5px">8-d → 32-d!</text>
+
+            <line x1="607" y1="84" x2="676" y2="108" stroke="var(--blue)" stroke-width="1.4" marker-end="url(#cs-ar)"/>
+            <line x1="689" y1="84" x2="689" y2="104" stroke="var(--blue)" stroke-width="1.4" marker-end="url(#cs-ar)"/>
+            <line x1="780" y1="84" x2="704" y2="108" stroke="var(--green)" stroke-width="1.7" marker-end="url(#cs-ar-g)"/>
+
+            <rect x="598" y="108" width="198" height="30" rx="5" fill="var(--b-yellow)" stroke="var(--ink)" stroke-width="1.2"/>
+            <text x="697" y="122" text-anchor="middle" class="t-mono" style="font-weight:600">p_{i→j} = W_s h_i + W_d h_j + EdgeMLP(e_ij)</text>
+            <text x="697" y="133" text-anchor="middle" class="t-dim" style="font-size:9px">jointly depends on sender, receiver &amp; edge!</text>
+
+            <line x1="697" y1="138" x2="697" y2="156" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#cs-ar)"/>
+
+            <!-- Source gate multiply -->
+            <rect x="572" y="158" width="250" height="38" rx="5" fill="var(--gold-soft)" stroke="var(--gold)" stroke-width="1.3"/>
+            <text x="697" y="173" text-anchor="middle" class="t-mono" style="font-weight:600">m_{i→j} = GELU(p_{i→j}) · σ(w_gᵀ h_i)</text>
+            <text x="697" y="189" text-anchor="middle" class="t-dim">Source gate silences ~80% distractor nodes</text>
+
+            <line x1="697" y1="196" x2="697" y2="212" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#cs-ar)"/>
+
+            <!-- Aggregation -->
+            <rect x="572" y="214" width="250" height="40" rx="5" fill="var(--surface)" stroke="var(--green)" stroke-width="1.2"/>
+            <text x="697" y="230" text-anchor="middle" class="t-strong" style="font-size:10.5px">Aggregate senders i → j (4 options)</text>
+            <text x="697" y="246" text-anchor="middle" class="t-mono">max  |  lse  |  4-head GATv2 attn  |  mean</text>
+
+            <line x1="697" y1="254" x2="697" y2="268" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#cs-ar)"/>
+
+            <!-- Residual update -->
+            <rect x="572" y="270" width="250" height="30" rx="5" fill="var(--b-orange)" stroke="var(--orange)" stroke-width="1.2"/>
+            <text x="697" y="289" text-anchor="middle" class="t-mono" style="font-weight:600">h'_j = LN(h_j + UpdateMLP([h_j, agg_j]))</text>
+          </svg>
+          <div class="figcap"><strong>Diagram 1 · Graph Attention Head-to-Head:</strong> In general GAT (<em>A</em>), softmax averages neighbors' vectors. <code>PassageGAT</code> (<em>B</em>) used unweighted \(k=3\) edges and static additive attention (canceling \(h_j\) in softmax). <code>BridgeGNN</code> (<em>C</em>) injects an 8-dim directed edge vector via <code>EdgeMLP</code> into every pair \(p_{i\to j}\), silences distractors with a source gate, and keeps residual paths.</div>
+        </div>
+
+        <div class="card" id="cs-edge-weight">
+          <div class="eyebrow">Key Q&amp;A · How Edge Weighting via the 8-d Vectors Works in BridgeGNN</div>
+          <h3>Wait — there is no single scalar edge weight \(w_{ij}\). How does the 8-dim vector weight edges?</h3>
+          <p>Instead of multiplying a message by one scalar cosine weight, <code>BridgeGNN</code> feeds the entire 8-dim edge vector \(e_{i\to j} \in \mathbb{R}^8\) through a 2-layer <code>EdgeMLP</code> (\(8 \to 32 \to 32\)) and adds it straight into the pairwise pre-activation \(p_{i\to j} \in \mathbb{R}^{32}\). Note: \(W_s\) and \(W_d\) are two independent learned <code>nn.Linear(32, 32)</code> layers acting on the 32-dim passage states (<em>not</em> the 8-dim edge vector — <code>EdgeMLP</code> handles \(8 \to 32\)). Each trained <code>BridgeGNN</code> uses <strong>one fixed aggregator</strong> chosen as a hyperparameter before training (<code>max</code> for our main Hybrid; we also ablated <code>attn</code>, <code>lse</code>, and <code>mean</code> as separate runs). Depending on which aggregator you train with, <code>EdgeMLP(e_{i→j})</code> weights edges in one of two ways:</p>
+          <div class="eq-card">
+            <div><strong>1. Gated-message mode (<code>max</code>, <code>lse</code>, <code>mean</code> — default Hybrid):</strong> <code>EdgeMLP(e_{i→j})</code> shifts every coordinate of \(p_{i\to j}\) before <code>GELU</code>. A weak/unrelated pair gets pushed negative (killed to \(\approx 0\) by <code>GELU</code>); a strong directed title-bridge pair gets pushed strongly positive so it wins the coordinate-wise <code>max</code> or smooth-max <code>lse</code>:</div>
+            $$m_{i\to j} = \operatorname{GELU}\!\big(W_s h_i + W_d h_j + \operatorname{EdgeMLP}(e_{i\to j})\big) \cdot \sigma(w_g^\top h_i), \qquad \operatorname{agg}_j = \max_{i \neq j} m_{i\to j}$$
+            <div><strong>2. True edge-biased GATv2 attention mode (<code>attn</code> — #1 on 18k Standalone, 75.63%):</strong> <code>EdgeMLP(e_{i→j})</code> sits <em>inside</em> the nonlinear attention logit, so the edge vector directly determines the softmax attention weight \(\alpha_{ij}^{(r)}\) on each of the 4 heads \(r \in \{1..4\}\):</div>
+            $$\alpha_{ij}^{(r)} = \operatorname{softmax}_{i \neq j}\!\Big(a_r^\top \tanh\!\big(W_s h_i + W_d h_j + \operatorname{EdgeMLP}(e_{i\to j})\big)\Big), \qquad \operatorname{agg}_j = \Big\Vert_{r=1}^4 \sum_{i \neq j} \alpha_{ij}^{(r)}\, V_r \operatorname{GELU}(p_{i\to j})$$
+          </div>
+          <p><strong>Why this is strictly better than GAT v1:</strong> Applying \(\tanh\) / <code>GELU</code> <em>after</em> combining \(W_s h_i + W_d h_j + \operatorname{EdgeMLP}(e_{i\to j})\) makes attention <strong>dynamic</strong> (GATv2-style) — \(h_j\) can no longer cancel out of softmax, and exact score ties drop from <strong>34.2% → 0.0%</strong>.</p>
+        </div>
+      </section>
+
+      <!-- ================================================================== -->
+      <!-- SECTION 2: DATASETS & MODEL INPUT DATA STRUCTURES -->
+      <!-- ================================================================== -->
+      <section id="cs-datasets">
+        <div class="eyebrow">Part 2 · Data &amp; Input Tensors</div>
+        <h2>2. Dataset Structure &amp; What Goes Into Each Model</h2>
+
+        <!-- SVG 2: Dataset Structure & Splits -->
+        <div class="figbox">
+          <svg viewBox="0 0 840 248" role="img" aria-label="Dataset hierarchy from raw splits to question rows and passage dicts, plus side-by-side comparison of MuSiQue, HotpotQA, and 2Wiki sizes, hops, pool sizes, and train-dev overlap.">
+            <!-- Left: Record schema tree -->
+            <rect x="6" y="6" width="388" height="236" rx="8" fill="var(--bg)" stroke="var(--line)" stroke-width="1.3"/>
+            <text x="200" y="26" text-anchor="middle" class="t-strong" style="font-size:12px">A. Prepared Dataset Hierarchy (1 Graph = 1 Question)</text>
+
+            <rect x="22" y="40" width="356" height="32" rx="5" fill="var(--surface)" stroke="var(--ink3)"/>
+            <text x="32" y="54" class="t-strong" style="font-size:10.5px">Split: train / val / dev</text>
+            <text x="32" y="67" class="t-dim">List of question rows (never mixed across splits)</text>
+
+            <line x1="60" y1="72" x2="60" y2="88" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#cs-ar)"/>
+
+            <rect x="22" y="90" width="356" height="46" rx="5" fill="var(--b-blue)" stroke="var(--blue)"/>
+            <text x="32" y="106" class="t-strong" style="font-size:10.5px">Question Row (1 candidate pool = 1 small graph)</text>
+            <text x="32" y="121" class="t-mono">{"question_id", "question", "hops": 2|3|4,</text>
+            <text x="32" y="132" class="t-mono"> "passages": [Passage₀, ..., Passage_{N-1}]}</text>
+
+            <line x1="60" y1="136" x2="60" y2="152" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#cs-ar)"/>
+
+            <rect x="22" y="154" width="356" height="76" rx="5" fill="var(--surface)" stroke="var(--gold)" stroke-width="1.4"/>
+            <text x="32" y="170" class="t-strong" style="font-size:10.5px">Passage Dict (N ≤ 10 or 20 per question; G gold)</text>
+            <text x="32" y="185" class="t-mono">doc_id: str        <tspan fill="var(--ink2)">(aligns embeddings &amp; scores)</tspan></text>
+            <text x="32" y="198" class="t-mono">title, text: str   <tspan fill="var(--green)">→ BGE &amp; CE read f"{title}: {text}"</tspan></text>
+            <text x="32" y="211" class="t-mono" style="fill:var(--rose)">is_supporting: bool <tspan fill="var(--rose)">← TRAIN/EVAL LABEL ONLY!</tspan></text>
+            <text x="32" y="223" class="t-dim">Never seen by any model or edge builder at inference.</text>
+
+            <!-- Right: Three Datasets Comparison -->
+            <rect x="406" y="6" width="428" height="236" rx="8" fill="var(--bg)" stroke="var(--line)" stroke-width="1.3"/>
+            <text x="620" y="26" text-anchor="middle" class="t-strong" style="font-size:12px">B. The Three Multi-Hop Benchmarks</text>
+
+            <!-- MuSiQue -->
+            <rect x="420" y="38" width="400" height="60" rx="6" fill="var(--b-layer)" stroke="var(--green)" stroke-width="1.5"/>
+            <text x="432" y="55" class="t-strong" style="fill:var(--green)">MuSiQue-Ans  (Primary Diagnostic Lab)</text>
+            <text x="808" y="55" text-anchor="end" class="t-mono" style="fill:var(--green);font-weight:600">0% dev overlap</text>
+            <text x="432" y="71" class="t-mono">18,012 train · 1,926 val (Union-Find) · 2,417 dev</text>
+            <text x="432" y="86" class="t-dim">N ≤ 20 passages · G ∈ {2, 3, 4} hops · hard distractors (no memorization shortcut)</text>
+
+            <!-- HotpotQA -->
+            <rect x="420" y="106" width="400" height="58" rx="6" fill="var(--surface)" stroke="var(--gold)" stroke-width="1.2"/>
+            <text x="432" y="123" class="t-strong">HotpotQA  (Generalization Check · watch @G)</text>
+            <text x="808" y="123" text-anchor="end" class="t-mono" style="fill:var(--rose);font-weight:600">59.1% overlap</text>
+            <text x="432" y="139" class="t-mono">81,166 train · 9,019 val · 7,384 dev</text>
+            <text x="432" y="154" class="t-dim">N ≤ 10 passages · G = 2 hops (bridge + comparison) · @5 saturates near 99%</text>
+
+            <!-- 2Wiki -->
+            <rect x="420" y="172" width="400" height="58" rx="6" fill="var(--surface)" stroke="var(--gold)" stroke-width="1.2"/>
+            <text x="432" y="189" class="t-strong">2WikiMultiHopQA  (Generalization Check · watch @G)</text>
+            <text x="808" y="189" text-anchor="end" class="t-mono" style="fill:var(--rose);font-weight:600">68.1% overlap</text>
+            <text x="432" y="205" class="t-mono">150,708 train · 16,746 val · 12,576 dev</text>
+            <text x="432" y="220" class="t-dim">N ≤ 10 passages · G ∈ {2, 4} hops · template-structured 4-hop chains</text>
+          </svg>
+          <div class="figcap"><strong>Diagram 2 · Dataset Structure:</strong> Every question is an independent small graph of \(N\) passages (10 or 20). MuSiQue has <strong>0%</strong> train–dev gold passage overlap (and Union-Find grouped validation); HotpotQA (59.1%) and 2Wiki (68.1%) share gold passages between train and dev, making exact <code>all_gold@G</code> and memorization-proof features essential.</div>
+        </div>
+
+        <!-- SVG 3: PassageGAT Inputs -->
+        <h3 id="cs-gat-in">2.1 What Goes Into Naive <code>PassageGAT</code> (and Why It Memorizes)</h3>
+        <div class="figbox">
+          <svg viewBox="0 0 840 202" role="img" aria-label="PassageGAT input pipeline: question and passages pass through frozen BGE-base to produce 769-dim node matrix x (with 768 raw coordinates) and unweighted sparse k=3 edge_index.">
+            <!-- Raw inputs left -->
+            <rect x="8" y="24" width="142" height="54" rx="6" fill="var(--surface)" stroke="var(--blue)" stroke-width="1.3"/>
+            <text x="79" y="44" text-anchor="middle" class="t-strong">Question Q</text>
+            <text x="79" y="59" text-anchor="middle" class="t-dim">BGE query prefix + Q</text>
+            <text x="79" y="71" text-anchor="middle" class="t-mono">→ v_Q ∈ ℝ⁷⁶⁸</text>
+
+            <rect x="8" y="108" width="142" height="62" rx="6" fill="var(--surface)" stroke="var(--gold)" stroke-width="1.3"/>
+            <text x="79" y="128" text-anchor="middle" class="t-strong">N Passages</text>
+            <text x="79" y="143" text-anchor="middle" class="t-mono">f"{title}: {text}"</text>
+            <text x="79" y="158" text-anchor="middle" class="t-mono">→ P ∈ ℝ^{N×768}</text>
+
+            <!-- Frozen BGE block -->
+            <line x1="150" y1="51" x2="188" y2="86" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#cs-ar)"/>
+            <line x1="150" y1="139" x2="188" y2="108" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#cs-ar)"/>
+
+            <rect x="192" y="68" width="128" height="58" rx="6" fill="var(--b-blue)" stroke="var(--blue)" stroke-width="1.3"/>
+            <text x="256" y="88" text-anchor="middle" class="t-strong">Frozen BGE-base</text>
+            <text x="256" y="103" text-anchor="middle" class="t-dim">unit-normalized</text>
+            <text x="256" y="117" text-anchor="middle" class="t-mono">‖v_Q‖ = ‖v_i‖ = 1</text>
+
+            <!-- Fork into two PyG tensors -->
+            <path d="M 320 84 L 368 54" fill="none" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#cs-ar)"/>
+            <path d="M 320 112 L 368 148" fill="none" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#cs-ar)"/>
+
+            <!-- Tensor 1: x [N, 769] -->
+            <rect x="372" y="14" width="460" height="78" rx="7" fill="var(--surface)" stroke="var(--rose)" stroke-width="1.5"/>
+            <text x="384" y="33" class="t-strong">Node Matrix  <tspan font-family="var(--mono)">x</tspan>  [N, 769]  <tspan fill="var(--ink2)" font-weight="400">(Hybrid: [N, 770])</tspan></text>
+            <!-- Vector visual bar -->
+            <rect x="384" y="42" width="265" height="24" rx="4" fill="var(--b-pink)" stroke="var(--rose)"/>
+            <text x="516" y="58" text-anchor="middle" class="t-mono" style="fill:var(--rose);font-weight:600">768 raw BGE coords v_i  (memorizable!)</text>
+            <rect x="653" y="42" width="84" height="24" rx="4" fill="var(--b-blue)" stroke="var(--blue)"/>
+            <text x="695" y="58" text-anchor="middle" class="t-mono">cos(v_i,v_Q)</text>
+            <rect x="741" y="42" width="80" height="24" rx="4" fill="var(--b-purple)" stroke="var(--purple)" stroke-dasharray="3 2"/>
+            <text x="781" y="58" text-anchor="middle" class="t-mono">+ s_i^CE?</text>
+            <text x="384" y="83" class="t-dim">First layer has 769×256 ≈ 197k weights → memorizes training passage fingerprints instead of generalizing.</text>
+
+            <!-- Tensor 2: edge_index [2, E] -->
+            <rect x="372" y="106" width="460" height="84" rx="7" fill="var(--surface)" stroke="var(--rose)" stroke-width="1.5"/>
+            <text x="384" y="125" class="t-strong">Sparse Edge List  <tspan font-family="var(--mono)">edge_index</tspan>  [2, E]  <tspan fill="var(--rose)" font-weight="600">(unweighted!)</tspan></text>
+            <text x="384" y="144" class="t-mono">1. Compute S = P Pᵀ (N×N BGE passage cosines)   2. Pick top k=3 per row</text>
+            <text x="384" y="160" class="t-mono">3. Symmetrize (undirected) &amp; deduplicate        4. THROW AWAY S values!</text>
+            <text x="384" y="179" class="t-dim">k=0 control → empty edge_index (self-loops only inside GATConv = 2-layer MLP). Only 3.1% of k=3 edges are gold–gold.</text>
+          </svg>
+          <div class="figcap"><strong>Diagram 3 · <code>PassageGAT</code> Inputs:</strong> Every node carries 768 raw embedding coordinates plus a single query cosine (and optional raw CE logit), while the graph carries only binary unweighted \(k=3\) index pairs — discarding passage similarity magnitudes completely.</div>
+        </div>
+
+        <!-- SVG 4: BridgeGNN 2.1 Primitives (3 Input Wires + Novel Channels 4-7) -->
+        <h3 id="cs-bg-in">2.2 <code>BridgeGNN</code> Primitives: The 3 Input Wires &amp; Novel Channels 4–7</h3>
+        <p><code>BridgeGNN</code> throws out all 768 raw coordinates and constructs <strong>three clean primitive tensors</strong> directly from the same <code>question</code>, <code>title</code>, <code>text</code>, BGE vectors, and (for Hybrid) frozen CE logits — zero external side data:</p>
+
+        <div class="figbox">
+          <svg viewBox="0 0 840 376" role="img" aria-label="BridgeGNN 3 input wires diagram: own skip wire, rotation-invariant node_x stats4 wire, and dense 8-channel edge_e wire highlighting novel directed text-bridge channels 4 to 7 with a concrete example.">
+            <!-- Left source column -->
+            <rect x="6" y="16" width="144" height="62" rx="6" fill="var(--b-blue)" stroke="var(--blue)"/>
+            <text x="78" y="35" text-anchor="middle" class="t-strong">BGE Scores</text>
+            <text x="78" y="50" text-anchor="middle" class="t-mono">c_i = v_iᵀ v_Q</text>
+            <text x="78" y="64" text-anchor="middle" class="t-mono">S_ij = v_iᵀ v_j</text>
+
+            <rect x="6" y="92" width="144" height="52" rx="6" fill="var(--b-purple)" stroke="var(--purple)" stroke-dasharray="4 2"/>
+            <text x="78" y="112" text-anchor="middle" class="t-strong">Frozen CE Logits</text>
+            <text x="78" y="128" text-anchor="middle" class="t-mono">s_i^CE  (Hybrid only)</text>
+
+            <rect x="6" y="198" width="144" height="100" rx="6" fill="var(--b-green)" stroke="var(--green)" stroke-width="1.4"/>
+            <text x="78" y="218" text-anchor="middle" class="t-strong" style="fill:var(--green)">Raw Passage Text</text>
+            <text x="78" y="234" text-anchor="middle" class="t-mono">title_i, text_i</text>
+            <text x="78" y="249" text-anchor="middle" class="t-mono">title_j, text_j</text>
+            <text x="78" y="268" text-anchor="middle" class="t-dim">Same fields BGE &amp; CE</text>
+            <text x="78" y="282" text-anchor="middle" class="t-dim">already read!</text>
+
+            <!-- Arrows from sources to 3 wires -->
+            <path d="M 150 38 L 194 38" fill="none" stroke="var(--gold)" stroke-width="1.8" marker-end="url(#cs-ar-gold)"/>
+            <path d="M 150 112 L 172 112 L 172 52 L 194 52" fill="none" stroke="var(--purple)" stroke-width="1.4" stroke-dasharray="3 2" marker-end="url(#cs-ar-purple)"/>
+            <path d="M 150 56 L 166 56 L 166 118 L 194 118" fill="none" stroke="var(--blue)" stroke-width="1.6" marker-end="url(#cs-ar-blue)"/>
+            <path d="M 150 124 L 194 124" fill="none" stroke="var(--purple)" stroke-width="1.4" stroke-dasharray="3 2" marker-end="url(#cs-ar-purple)"/>
+            <path d="M 150 68 L 160 68 L 160 220 L 194 220" fill="none" stroke="var(--blue)" stroke-width="1.5" marker-end="url(#cs-ar-blue)"/>
+            <path d="M 150 264 L 194 264" fill="none" stroke="var(--green)" stroke-width="2" marker-end="url(#cs-ar-g)"/>
+
+            <!-- WIRE 1: own [N] -->
+            <rect x="198" y="14" width="636" height="58" rx="7" fill="var(--gold-soft)" stroke="var(--gold)" stroke-width="1.6"/>
+            <text x="210" y="34" class="t-strong">Wire 1 · <tspan font-family="var(--mono)">own</tspan>  [N]  <tspan fill="var(--ink2)" font-weight="400">— Outer Skip Anchor</tspan></text>
+            <text x="822" y="34" text-anchor="end" class="t-mono" style="font-weight:600">→ bypasses all layers</text>
+            <text x="210" y="55" class="t-mono">Standalone: z_i(c)  (exact cosine ranking)    |    Hybrid: s_i^CE  (exact CE ranking at epoch 0)</text>
+
+            <!-- WIRE 2: node_x [N, D] -->
+            <rect x="198" y="82" width="636" height="86" rx="7" fill="var(--surface)" stroke="var(--blue)" stroke-width="1.5"/>
+            <text x="210" y="102" class="t-strong" style="fill:var(--blue)">Wire 2 · <tspan font-family="var(--mono)">node_x</tspan>  [N, D]  <tspan fill="var(--ink2)" font-weight="400">— Rotation-Invariant Node Features (ZERO 768-d raw coords!)</tspan></text>
+            <!-- 4-stat cells -->
+            <rect x="210" y="112" width="84" height="24" rx="4" fill="var(--b-blue)" stroke="var(--blue)"/>
+            <text x="252" y="128" text-anchor="middle" class="t-mono">s_i (raw)</text>
+            <rect x="300" y="112" width="96" height="24" rx="4" fill="var(--b-blue)" stroke="var(--blue)"/>
+            <text x="348" y="128" text-anchor="middle" class="t-mono">s_i − μ_q</text>
+            <rect x="402" y="112" width="96" height="24" rx="4" fill="var(--b-blue)" stroke="var(--blue)"/>
+            <text x="450" y="128" text-anchor="middle" class="t-mono">z_i(s) (z-sc)</text>
+            <rect x="504" y="112" width="110" height="24" rx="4" fill="var(--b-blue)" stroke="var(--blue)"/>
+            <text x="559" y="128" text-anchor="middle" class="t-mono">s_i − max_k s_k</text>
+            <rect x="624" y="112" width="196" height="24" rx="4" fill="var(--b-purple)" stroke="var(--purple)" stroke-dasharray="3 2"/>
+            <text x="722" y="128" text-anchor="middle" class="t-mono">+3 q_lex (q_title, q_tfidf)</text>
+            <text x="210" y="156" class="t-dim">D=4 Standalone (stats₄(c)) · D=4 or 8 Hybrid (stats₄(CE) [+ stats₄(c)]) · +3 optional q_lex → up to 11 dims total.</text>
+
+            <!-- WIRE 3: edge_e [N, N, 8] + adj_mask -->
+            <rect x="198" y="178" width="636" height="190" rx="7" fill="var(--surface)" stroke="var(--green)" stroke-width="1.6"/>
+            <text x="210" y="198" class="t-strong" style="fill:var(--green)">Wire 3 · <tspan font-family="var(--mono)">edge_e</tspan>  [N, N, 8]  +  <tspan font-family="var(--mono)">adj_mask</tspan> [N, N]  <tspan fill="var(--ink2)" font-weight="400">— Dense All-Pairs Directed Edge Vector (i → j, i ≠ j)</tspan></text>
+
+            <!-- Channels 0-3: BGE Geometry -->
+            <text x="210" y="218" class="t-mono" style="fill:var(--blue);font-weight:600">CH 0–3 · BGE GEOMETRY (bge_only baseline)</text>
+            <rect x="210" y="224" width="144" height="32" rx="4" fill="var(--b-blue)" stroke="var(--blue)"/>
+            <text x="282" y="238" text-anchor="middle" class="t-mono" style="font-weight:600">0: bge_cos</text>
+            <text x="282" y="250" text-anchor="middle" class="t-dim" style="font-size:9px">cos(v_i, v_j)</text>
+
+            <rect x="360" y="224" width="150" height="32" rx="4" fill="var(--b-blue)" stroke="var(--blue)"/>
+            <text x="435" y="238" text-anchor="middle" class="t-mono" style="font-weight:600">1: bge_row_z</text>
+            <text x="435" y="250" text-anchor="middle" class="t-dim" style="font-size:9px">row z-score over j≠i</text>
+
+            <rect x="516" y="224" width="148" height="32" rx="4" fill="var(--b-blue)" stroke="var(--blue)"/>
+            <text x="590" y="238" text-anchor="middle" class="t-mono" style="font-weight:600">2: bge_top1</text>
+            <text x="590" y="250" text-anchor="middle" class="t-dim" style="font-size:9px">1 if j is i's #1 nbr</text>
+
+            <rect x="670" y="224" width="150" height="32" rx="4" fill="var(--b-blue)" stroke="var(--blue)"/>
+            <text x="745" y="238" text-anchor="middle" class="t-mono" style="font-weight:600">3: bge_top3</text>
+            <text x="745" y="250" text-anchor="middle" class="t-dim" style="font-size:9px">1 if j in i's top-3</text>
+
+            <!-- Channels 4-7: NOVEL TEXT / ENTITY BRIDGES -->
+            <text x="210" y="276" class="t-mono" style="fill:var(--green);font-weight:700">CH 4–7 · NOVEL ENTITY &amp; LEXICAL BRIDGES (+13.3 pp over bge_only · zero external data)</text>
+            <rect x="210" y="282" width="144" height="44" rx="4" fill="var(--b-green)" stroke="var(--green)" stroke-width="1.5"/>
+            <text x="282" y="297" text-anchor="middle" class="t-mono" style="font-weight:700;fill:var(--green)">4: title_dir</text>
+            <text x="282" y="309" text-anchor="middle" class="t-dim" style="font-size:8.8px">text_i mentions title_j</text>
+            <text x="282" y="320" text-anchor="middle" class="t-dim" style="font-size:8.5px;fill:var(--green)">5.7× on CE misses!</text>
+
+            <rect x="360" y="282" width="150" height="44" rx="4" fill="var(--b-green)" stroke="var(--green)" stroke-width="1.5"/>
+            <text x="435" y="297" text-anchor="middle" class="t-mono" style="font-weight:700;fill:var(--green)">5: title_rev</text>
+            <text x="435" y="309" text-anchor="middle" class="t-dim" style="font-size:8.8px">text_j mentions title_i</text>
+            <text x="435" y="320" text-anchor="middle" class="t-dim" style="font-size:8.5px">reverse direction</text>
+
+            <rect x="516" y="282" width="148" height="44" rx="4" fill="var(--b-green)" stroke="var(--green)" stroke-width="1.5"/>
+            <text x="590" y="297" text-anchor="middle" class="t-mono" style="font-weight:700;fill:var(--green)">6: tfidf_sim</text>
+            <text x="590" y="309" text-anchor="middle" class="t-dim" style="font-size:8.8px">within-Q TF-IDF cos</text>
+            <text x="590" y="320" text-anchor="middle" class="t-dim" style="font-size:8.5px">on title + text</text>
+
+            <rect x="670" y="282" width="150" height="44" rx="4" fill="var(--b-green)" stroke="var(--green)" stroke-width="1.5"/>
+            <text x="745" y="297" text-anchor="middle" class="t-mono" style="font-weight:700;fill:var(--green)">7: cap_overlap</text>
+            <text x="745" y="309" text-anchor="middle" class="t-dim" style="font-size:8.8px">IDF-weighted shared</text>
+            <text x="745" y="320" text-anchor="middle" class="t-dim" style="font-size:8.5px">Proper Nouns E_i∩E_j</text>
+
+            <!-- Concrete example strip at bottom -->
+            <rect x="210" y="334" width="610" height="24" rx="4" fill="var(--gold-soft)" stroke="var(--gold)"/>
+            <text x="515" y="350" text-anchor="middle" class="t-dim" style="fill:var(--ink)"><tspan font-weight="600">Example (i → j):</tspan> P_i <tspan font-style="italic">"Hoover Dam was styled by Gordon Kaufmann..."</tspan> → P_j title <tspan font-family="var(--mono)">"Gordon Kaufmann (architect)"</tspan> ⇒ <tspan font-weight="600">ch4 = 1.0</tspan> (strips parens), <tspan font-weight="600">ch7 high</tspan>!</text>
+          </svg>
+          <div class="figcap"><strong>Diagram 4 · <code>BridgeGNN</code> 3 Input Wires &amp; Novel Channels 4–7:</strong> Dropping raw 768-d vectors stops memorization; keeping all \(N(N-1)\) directed pairs adds <strong>+9.1 pp</strong> over sparse \(k=3\); adding novel text-bridge channels 4–7 adds another <strong>+13.3 pp</strong> because BGE measures <em>topic</em> while channels 4–7 capture <em>entity hops</em>.</div>
+        </div>
+
+        <div class="eq-card">
+          <div><strong>Exact primitive equations (computed per question \(q\) with \(N_q\) passages):</strong></div>
+          $$\text{stats}_4(s)_i = \Big[s_i,\;\; s_i - \mu_q(s),\;\; \frac{s_i - \mu_q(s)}{\sigma_q(s)},\;\; s_i - \max_k s_k\Big], \qquad \text{title\_dir}_{i\to j} = \mathbb{I}\!\big[\text{clean}(t_j) \subseteq \text{text}_i\big]$$
+          $$\text{cap\_overlap}_{ij} = \min\!\left(1,\;\; \frac{\sum_{e \in E_i \cap E_j} \log\!\frac{N_q + 1}{\text{df}_q(e) + 1}}{\sqrt{|E_i|\,|E_j|} + 1}\right)$$
+        </div>
+
+        <div class="tbl"><table>
+          <thead><tr><th>Wire</th><th>Shape</th><th>What's inside (compact summary)</th><th>Why it matters</th></tr></thead>
+          <tbody>
+            <tr><td><code>own</code></td><td class="mono">[N]</td><td>\(z_i(c)\) standalone · \(s_i^{\text{CE}}\) hybrid</td><td>Anchors epoch 0 at exact Cosine / CE ranking.</td></tr>
+            <tr><td><code>node_x</code></td><td class="mono">[N, 4..11]</td><td>\(\text{stats}_4(c)\) and/or \(\text{stats}_4(s^{\text{CE}})\) [+ 3 <code>q_lex</code>]</td><td>Rotation-invariant; zero passage memorization.</td></tr>
+            <tr><td><code>edge_e</code></td><td class="mono">[N, N, 8]</td><td>Ch 0–3 BGE geometry · Ch 4–7 <span class="cs-badge novel">NOVEL</span> title / TF-IDF / entities</td><td>Dense + directed bridges (+9.1 + 13.3 pp).</td></tr>
+          </tbody>
+        </table></div>
+      </section>
+
+      <!-- ================================================================== -->
+      <!-- SECTION 3: MODEL WIRING DIAGRAMS & PURPOSE OF EVERY PART -->
+      <!-- ================================================================== -->
+      <section id="cs-gat-wire">
+        <div class="eyebrow">Part 3 · Architecture Wiring</div>
+        <h2>3. Model Wiring Diagrams &amp; Purpose of Every Component</h2>
+
+        <!-- SVG 5: PassageGAT Wiring Diagram -->
+        <h3>3.1 Naive <code>PassageGAT</code> Wiring (197,891 params) — and Where It Breaks</h3>
+        <div class="figbox">
+          <svg viewBox="0 0 840 315" role="img" aria-label="Bottom-up wiring diagram of naive PassageGAT showing two GATConv layers with ReLU and Dropout, annotated with the exact purpose and failure mode of every block.">
+            <!-- Left side: bottom-up wiring -->
+            <text x="195" y="20" text-anchor="middle" class="t-strong" style="font-size:12.5px">PassageGAT (Bottom-Up Data Flow)</text>
+            <text x="195" y="34" text-anchor="middle" class="t-dim">197,891 params (GNN) · 198,147 (Hybrid) · NO skip path</text>
+
+            <!-- Output top -->
+            <text x="195" y="56" text-anchor="middle" class="t-strong">Output Logits ŷ [N]</text>
+            <text x="195" y="69" text-anchor="middle" class="t-dim">sort desc (inference) / pointwise BCE (train)</text>
+            <line x1="195" y1="92" x2="195" y2="76" stroke="var(--ink)" stroke-width="1.6" marker-end="url(#cs-ar)"/>
+
+            <!-- Block 3: GATConv 2 -->
+            <rect x="85" y="92" width="220" height="40" rx="6" fill="var(--b-pink)" stroke="var(--rose)" stroke-width="1.5"/>
+            <text x="195" y="110" text-anchor="middle" class="t-strong">③ GATConv₂ (256 → 1, 1 head)</text>
+            <text x="195" y="124" text-anchor="middle" class="t-dim">projects to scalar, then averages over N(j)</text>
+
+            <!-- Wire H^(1) -->
+            <line x1="195" y1="158" x2="195" y2="136" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#cs-ar)"/>
+            <text x="206" y="151" class="t-wire">H^(1) [N, 256]</text>
+
+            <!-- Block 2: ReLU + Dropout -->
+            <rect x="112" y="158" width="166" height="26" rx="5" fill="var(--b-yellow)" stroke="var(--ink3)"/>
+            <text x="195" y="175" text-anchor="middle" class="t-mono" style="font-weight:600">② ReLU → Dropout(0.1)</text>
+
+            <line x1="195" y1="204" x2="195" y2="188" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#cs-ar)"/>
+
+            <!-- Block 1: GATConv 1 -->
+            <rect x="85" y="204" width="220" height="42" rx="6" fill="var(--b-blue)" stroke="var(--blue)" stroke-width="1.5"/>
+            <text x="195" y="222" text-anchor="middle" class="t-strong">① GATConv₁ (769 → 64, 4 heads)</text>
+            <text x="195" y="236" text-anchor="middle" class="t-dim">concat 4 heads → 256 · ~197k weights</text>
+
+            <!-- Input wires at bottom -->
+            <line x1="150" y1="268" x2="150" y2="250" stroke="var(--ink)" stroke-width="1.6" marker-end="url(#cs-ar)"/>
+            <rect x="74" y="268" width="152" height="36" rx="5" fill="var(--surface)" stroke="var(--rose)" stroke-width="1.4"/>
+            <text x="150" y="284" text-anchor="middle" class="t-strong">x [N, 769 / 770]</text>
+            <text x="150" y="298" text-anchor="middle" class="t-mono">[v_i (768), cos, (CE)]</text>
+
+            <!-- edge_index bus feeding BOTH GATConv1 and GATConv2 -->
+            <rect x="252" y="268" width="118" height="36" rx="5" fill="var(--surface)" stroke="var(--rose)" stroke-width="1.4"/>
+            <text x="311" y="284" text-anchor="middle" class="t-strong">edge_index</text>
+            <text x="311" y="298" text-anchor="middle" class="t-mono">[2, E] k=3 binary</text>
+            <path d="M 332 268 L 332 112 L 309 112" fill="none" stroke="var(--rose)" stroke-width="1.6" marker-end="url(#cs-ar-rose)"/>
+            <line x1="332" y1="225" x2="309" y2="225" stroke="var(--rose)" stroke-width="1.6" marker-end="url(#cs-ar-rose)"/>
+            <text x="340" y="182" class="t-wire" style="fill:var(--rose)">mask</text>
+            <text x="340" y="193" class="t-wire" style="fill:var(--rose)">only</text>
+
+            <!-- Right side: Annotated Purpose / Failure Cards -->
+            <rect x="404" y="24" width="428" height="62" rx="6" fill="var(--surface)" stroke="var(--line)"/>
+            <text x="416" y="42" class="t-strong">③ Output <tspan font-family="var(--mono)">GATConv₂</tspan> (2nd hop + scoring head combined)</text>
+            <text x="416" y="58" class="t-dim"><tspan font-weight="600">Intended:</tspan> Aggregate 2-hop context directly into a scalar logit (no extra MLP).</text>
+            <text x="416" y="73" class="t-dim" style="fill:var(--rose)"><tspan font-weight="600">Failure:</tspan> Final average over ~4/5 distractors + static attn = 34% exact ties &amp; blurred CE.</text>
+
+            <rect x="404" y="96" width="428" height="54" rx="6" fill="var(--surface)" stroke="var(--line)"/>
+            <text x="416" y="114" class="t-strong">② <tspan font-family="var(--mono)">ReLU + Dropout(0.1)</tspan></text>
+            <text x="416" y="130" class="t-dim"><tspan font-weight="600">Purpose:</tspan> Standard nonlinearity + light regularization between hop 1 and hop 2.</text>
+            <text x="416" y="143" class="t-dim">No LayerNorm or residual connection back to original features.</text>
+
+            <rect x="404" y="160" width="428" height="64" rx="6" fill="var(--surface)" stroke="var(--line)"/>
+            <text x="416" y="178" class="t-strong">① First <tspan font-family="var(--mono)">GATConv₁</tspan> (1st hop, 4 heads × 64 = 256)</text>
+            <text x="416" y="194" class="t-dim"><tspan font-weight="600">Intended:</tspan> Project 769-d node inputs and mix 1-hop neighbors across 4 heads.</text>
+            <text x="416" y="209" class="t-dim" style="fill:var(--rose)"><tspan font-weight="600">Failure:</tspan> 99.6% of weights live here — memorizes raw 768-d paragraph fingerprints.</text>
+
+            <rect x="404" y="234" width="428" height="70" rx="6" fill="var(--b-pink)" stroke="var(--rose)" stroke-width="1.2"/>
+            <text x="416" y="252" class="t-strong" style="fill:var(--rose)">What happens when k = 0 (<tspan font-family="var(--mono)">GNN, no edges</tspan>)?</text>
+            <text x="416" y="268" class="t-dim"><tspan font-family="var(--mono)">edge_index</tspan> is empty, so only self-loops survive (α_jj = 1 identically).</text>
+            <text x="416" y="282" class="t-dim">Both GATConv layers collapse to linear maps → literally a <tspan font-weight="600">2-layer per-passage MLP</tspan>.</text>
+            <text x="416" y="296" class="t-dim">Outperformed k=3 on all 3 datasets — proving the k=3 graph was hurting!</text>
+          </svg>
+          <div class="figcap"><strong>Diagram 5 · <code>PassageGAT</code> Wiring:</strong> Every structural flaw is visible right in the wires — 768 raw coordinates enter Layer 1, unweighted \(k=3\) masks feed both layers, and there is no residual bypass protecting a passage's own score from Layer 2's neighbor average.</div>
+        </div>
+
+        <!-- SVG 6: BridgeGNN Two-Zoom Wiring Diagram + Numbered Purpose Key -->
+        <h3 id="cs-bg-wire">3.2 <code>BridgeGNN</code> Wiring (13.6k–20.4k params) — and Why Every Block Exists</h3>
+        <div class="figbox">
+          <svg viewBox="0 0 820 515" role="img" aria-label="Complete bottom-up BridgeGNN wiring diagram with numbered callouts: Left macro network (3 input wires, Lx BridgeLayer, zero-init outer skip); Right zoom inside one BridgeLayer.">
+            <!-- ==================== LEFT PANEL: FULL BRIDGEGNN ==================== -->
+            <text x="178" y="20" text-anchor="middle" class="t-strong" style="font-size:13px">A. Full BridgeGNN (Macro View)</text>
+            <text x="178" y="35" text-anchor="middle" class="t-dim">13,638 params (L=2) · 20,327 params (L=3)</text>
+
+            <text x="178" y="60" text-anchor="middle" class="t-strong">Output Scores ŷ [N]</text>
+            <text x="178" y="73" text-anchor="middle" class="t-dim">sort desc (inference) / Ranking Loss (train)</text>
+            <line x1="178" y1="108" x2="178" y2="82" stroke="var(--ink)" stroke-width="1.6" marker-end="url(#cs-ar)"/>
+
+            <!-- Top ⊕ combining Outer Skip + g*Δ -->
+            <circle cx="178" cy="122" r="14" fill="var(--b-yellow)" stroke="var(--ink)" stroke-width="1.5"/>
+            <text x="178" y="127" text-anchor="middle" class="t-strong" style="font-size:16px">+</text>
+
+            <!-- Outer Skip Bus (own [N]) -->
+            <path d="M46,456 L46,122 L160,122" fill="none" stroke="var(--gold)" stroke-width="2.3" marker-end="url(#cs-ar-gold)"/>
+            <rect x="10" y="230" width="72" height="38" rx="5" fill="var(--gold-soft)" stroke="var(--gold)" stroke-width="1.4"/>
+            <text x="46" y="246" text-anchor="middle" class="t-mono" style="font-weight:600">⑧ a·own+b</text>
+            <text x="46" y="260" text-anchor="middle" class="t-dim" style="font-size:9px">outer skip</text>
+
+            <!-- Gate × g -->
+            <line x1="178" y1="166" x2="178" y2="140" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#cs-ar)"/>
+            <rect x="122" y="166" width="112" height="24" rx="5" fill="var(--b-purple)" stroke="var(--purple)" stroke-width="1.2"/>
+            <text x="178" y="182" text-anchor="middle" class="t-mono">⑦ × g (init 0)</text>
+
+            <!-- Linear Score Head -->
+            <line x1="178" y1="210" x2="178" y2="194" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#cs-ar)"/>
+            <rect x="118" y="210" width="120" height="26" rx="5" fill="var(--b-blue)" stroke="var(--blue)" stroke-width="1.2"/>
+            <text x="178" y="227" text-anchor="middle" class="t-strong" style="font-size:10.5px">⑥ Linear (32 → 1)</text>
+            <text x="244" y="203" class="t-wire">Δ [N]</text>
+
+            <!-- Green L× BridgeLayer Macro Box -->
+            <line x1="178" y1="260" x2="178" y2="240" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#cs-ar)"/>
+            <text x="188" y="253" class="t-wire">H^(L) [N, 32]</text>
+            <rect x="92" y="260" width="174" height="126" rx="10" fill="var(--b-layer)" stroke="var(--green)" stroke-width="1.6"/>
+            <text x="84" y="328" text-anchor="end" class="t-strong" style="font-size:13px;fill:var(--green)">L×</text>
+
+            <rect x="114" y="272" width="128" height="24" rx="4" fill="var(--b-yellow)" stroke="var(--ink3)" stroke-width="1.1"/>
+            <text x="178" y="288" text-anchor="middle" class="t-strong" style="font-size:10.5px">⑤ Add &amp; LayerNorm</text>
+            <line x1="178" y1="306" x2="178" y2="299" stroke="var(--ink)" stroke-width="1.3" marker-end="url(#cs-ar)"/>
+            <rect x="114" y="306" width="128" height="24" rx="4" fill="var(--b-orange)" stroke="var(--orange)" stroke-width="1.1"/>
+            <text x="178" y="322" text-anchor="middle" class="t-strong" style="font-size:10.5px">Concat → Update MLP</text>
+            <line x1="178" y1="342" x2="178" y2="333" stroke="var(--ink)" stroke-width="1.3" marker-end="url(#cs-ar)"/>
+            <rect x="114" y="342" width="128" height="32" rx="4" fill="var(--b-pink)" stroke="var(--rose)" stroke-width="1.2"/>
+            <text x="178" y="356" text-anchor="middle" class="t-strong" style="font-size:10.5px">Edge-Gated Msg</text>
+            <text x="178" y="368" text-anchor="middle" class="t-dim" style="font-size:9.5px">&amp; Aggregate (i → j)</text>
+
+            <path d="M178,386 L178,378" fill="none" stroke="var(--ink)" stroke-width="1.3"/>
+            <path d="M178,382 L103,382 L103,284 L111,284" fill="none" stroke="var(--ink)" stroke-width="1.3" marker-end="url(#cs-ar)"/>
+            <line x1="103" y1="318" x2="111" y2="318" stroke="var(--ink)" stroke-width="1.2" marker-end="url(#cs-ar)"/>
+
+            <!-- Edge bus -->
+            <path d="M312,456 L312,358 L246,358" fill="none" stroke="var(--green)" stroke-width="2" marker-end="url(#cs-ar-g)"/>
+            <text x="320" y="396" class="t-wire" style="fill:var(--green)">fed into</text>
+            <text x="320" y="408" class="t-wire" style="fill:var(--green)">every layer</text>
+
+            <!-- Input Projection -->
+            <line x1="178" y1="412" x2="178" y2="390" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#cs-ar)"/>
+            <text x="188" y="404" class="t-wire">H^(0) [N, 32]</text>
+            <rect x="108" y="412" width="140" height="28" rx="5" fill="var(--b-pink)" stroke="var(--ink3)" stroke-width="1.1"/>
+            <text x="178" y="430" text-anchor="middle" class="t-strong" style="font-size:10.5px">① Input Proj (D → 32)</text>
+            <line x1="178" y1="456" x2="178" y2="443" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#cs-ar)"/>
+
+            <!-- Bottom 3 Primitive Inputs -->
+            <rect x="14" y="458" width="64" height="40" rx="5" fill="var(--gold-soft)" stroke="var(--gold)" stroke-width="1.4"/>
+            <text x="46" y="475" text-anchor="middle" class="t-strong" style="font-size:11px">own</text>
+            <text x="46" y="490" text-anchor="middle" class="t-wire">[N]</text>
+
+            <rect x="132" y="458" width="92" height="40" rx="5" fill="var(--b-blue)" stroke="var(--blue)" stroke-width="1.4"/>
+            <text x="178" y="475" text-anchor="middle" class="t-strong" style="font-size:11px">node_x</text>
+            <text x="178" y="490" text-anchor="middle" class="t-wire">[N, D]</text>
+
+            <rect x="266" y="458" width="92" height="40" rx="5" fill="var(--b-green)" stroke="var(--green)" stroke-width="1.4"/>
+            <text x="312" y="475" text-anchor="middle" class="t-strong" style="font-size:11px">edge_e</text>
+            <text x="312" y="490" text-anchor="middle" class="t-wire">[N, N, 8]</text>
+
+            <!-- Dashed Zoom Connector -->
+            <line x1="266" y1="260" x2="394" y2="44" stroke="var(--green)" stroke-width="1.2" stroke-dasharray="4 3" opacity="0.7"/>
+            <line x1="266" y1="386" x2="394" y2="500" stroke="var(--green)" stroke-width="1.2" stroke-dasharray="4 3" opacity="0.7"/>
+
+            <!-- ==================== RIGHT PANEL: ZOOM INSIDE ONE BRIDGELAYER ==================== -->
+            <rect x="394" y="44" width="418" height="456" rx="10" fill="var(--b-layer)" stroke="var(--green)" stroke-width="1.6"/>
+            <text x="603" y="20" text-anchor="middle" class="t-strong" style="font-size:13px">B. Zoom-In: Inside One BridgeLayer</text>
+            <text x="603" y="35" text-anchor="middle" class="t-dim">How H [N, 32] and edge_e [N, N, 8] combine</text>
+
+            <text x="600" y="64" text-anchor="middle" class="t-strong">Output H' [N, 32]</text>
+            <line x1="600" y1="86" x2="600" y2="71" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#cs-ar)"/>
+
+            <rect x="520" y="86" width="160" height="26" rx="5" fill="var(--b-yellow)" stroke="var(--ink3)" stroke-width="1.2"/>
+            <text x="600" y="103" text-anchor="middle" class="t-strong" style="font-size:11px">⑤ Add &amp; LayerNorm</text>
+
+            <line x1="600" y1="128" x2="600" y2="115" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#cs-ar)"/>
+            <rect x="520" y="128" width="160" height="28" rx="5" fill="var(--b-orange)" stroke="var(--orange)" stroke-width="1.2"/>
+            <text x="600" y="146" text-anchor="middle" class="t-strong" style="font-size:10.5px">Update MLP (64 → 32 → 32)</text>
+
+            <line x1="600" y1="172" x2="600" y2="159" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#cs-ar)"/>
+            <rect x="536" y="172" width="128" height="24" rx="5" fill="var(--surface)" stroke="var(--ink3)" stroke-width="1.2"/>
+            <text x="600" y="188" text-anchor="middle" class="t-mono">Concat([H, agg]) [N, 64]</text>
+
+            <!-- Residual H wire -->
+            <path d="M430,446 L430,99 L516,99" fill="none" stroke="var(--ink)" stroke-width="1.6" marker-end="url(#cs-ar)"/>
+            <line x1="430" y1="184" x2="532" y2="184" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#cs-ar)"/>
+            <text x="414" y="250" text-anchor="middle" class="t-wire" transform="rotate(-90 414 250)">residual H [N, 32]</text>
+
+            <!-- ④ Mask & Aggregate -->
+            <line x1="600" y1="218" x2="600" y2="200" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#cs-ar)"/>
+            <text x="610" y="212" class="t-wire">agg [N, 32]</text>
+            <rect x="498" y="218" width="204" height="32" rx="5" fill="var(--b-pink)" stroke="var(--rose)" stroke-width="1.3"/>
+            <text x="600" y="232" text-anchor="middle" class="t-strong" style="font-size:10.5px">④ Mask &amp; Aggregate (i → j)</text>
+            <text x="600" y="245" text-anchor="middle" class="t-dim" style="font-size:9.5px">max / lse / attn / mean · [N,N,32]→[N,32]</text>
+            <line x1="744" y1="234" x2="706" y2="234" stroke="var(--ink3)" stroke-width="1.3" stroke-dasharray="3 2" marker-end="url(#cs-ar)"/>
+            <text x="776" y="231" text-anchor="middle" class="t-wire">adj_mask</text>
+            <text x="776" y="242" text-anchor="middle" class="t-wire">[N, N]</text>
+
+            <!-- ③ Multiply × Source Gate -->
+            <line x1="600" y1="274" x2="600" y2="254" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#cs-ar)"/>
+            <text x="610" y="268" class="t-wire">msg [N, N, 32]</text>
+            <circle cx="600" cy="288" r="13" fill="var(--gold-soft)" stroke="var(--ink)" stroke-width="1.4"/>
+            <text x="600" y="293" text-anchor="middle" class="t-strong" style="font-size:15px">×</text>
+
+            <rect x="442" y="274" width="108" height="28" rx="5" fill="var(--gold-soft)" stroke="var(--gold)" stroke-width="1.3"/>
+            <text x="496" y="286" text-anchor="middle" class="t-strong" style="font-size:10px">③ Source Gate</text>
+            <text x="496" y="297" text-anchor="middle" class="t-mono" style="font-size:9px">σ(Lin(H)) [N,1,1]</text>
+            <line x1="550" y1="288" x2="583" y2="288" stroke="var(--gold)" stroke-width="1.6" marker-end="url(#cs-ar-gold)"/>
+            <path d="M496,446 L496,306" fill="none" stroke="var(--gold)" stroke-width="1.4" marker-end="url(#cs-ar-gold)"/>
+
+            <line x1="600" y1="316" x2="600" y2="305" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#cs-ar)"/>
+            <rect x="568" y="316" width="64" height="22" rx="4" fill="var(--surface)" stroke="var(--ink3)" stroke-width="1.1"/>
+            <text x="600" y="331" text-anchor="middle" class="t-mono">GELU</text>
+
+            <!-- ② Pairwise broadcast sum -->
+            <line x1="600" y1="352" x2="600" y2="342" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#cs-ar)"/>
+            <text x="614" y="350" class="t-wire">② pair_raw [N,N,32]</text>
+            <circle cx="600" cy="366" r="14" fill="var(--b-yellow)" stroke="var(--ink)" stroke-width="1.6"/>
+            <text x="600" y="371" text-anchor="middle" class="t-strong" style="font-size:16px">+</text>
+
+            <rect x="506" y="402" width="76" height="30" rx="4" fill="var(--b-blue)" stroke="var(--blue)" stroke-width="1.2"/>
+            <text x="544" y="415" text-anchor="middle" class="t-mono" style="font-weight:600">Lin W_s</text>
+            <text x="544" y="427" text-anchor="middle" class="t-wire">[N, 1, 32]</text>
+            <path d="M544,402 L544,366 L582,366" fill="none" stroke="var(--blue)" stroke-width="1.5" marker-end="url(#cs-ar)"/>
+
+            <rect x="592" y="402" width="76" height="30" rx="4" fill="var(--b-blue)" stroke="var(--blue)" stroke-width="1.2"/>
+            <text x="630" y="415" text-anchor="middle" class="t-mono" style="font-weight:600">Lin W_d</text>
+            <text x="630" y="427" text-anchor="middle" class="t-wire">[1, N, 32]</text>
+            <path d="M630,402 L630,391 L600,391 L600,384" fill="none" stroke="var(--blue)" stroke-width="1.5" marker-end="url(#cs-ar)"/>
+
+            <rect x="688" y="402" width="108" height="30" rx="4" fill="var(--b-green)" stroke="var(--green)" stroke-width="1.3"/>
+            <text x="742" y="415" text-anchor="middle" class="t-mono" style="font-weight:600">Edge MLP</text>
+            <text x="742" y="427" text-anchor="middle" class="t-wire">[N, N, 32]</text>
+            <path d="M742,402 L742,366 L618,366" fill="none" stroke="var(--green)" stroke-width="1.6" marker-end="url(#cs-ar-g)"/>
+
+            <line x1="430" y1="446" x2="630" y2="446" stroke="var(--ink)" stroke-width="1.6"/>
+            <line x1="544" y1="446" x2="544" y2="435" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#cs-ar)"/>
+            <line x1="630" y1="446" x2="630" y2="435" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#cs-ar)"/>
+            <line x1="530" y1="464" x2="530" y2="446" stroke="var(--ink)" stroke-width="1.6"/>
+            <rect x="478" y="464" width="104" height="28" rx="4" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.3"/>
+            <text x="530" y="482" text-anchor="middle" class="t-mono" style="font-weight:600">H [N, 32]</text>
+
+            <line x1="742" y1="464" x2="742" y2="435" stroke="var(--green)" stroke-width="1.6" marker-end="url(#cs-ar-g)"/>
+            <rect x="684" y="464" width="116" height="28" rx="4" fill="var(--surface)" stroke="var(--green)" stroke-width="1.3"/>
+            <text x="742" y="482" text-anchor="middle" class="t-mono" style="font-weight:600;fill:var(--green)">edge_e [N,N,8]</text>
+          </svg>
+          <div class="figcap"><strong>Diagram 6 · <code>BridgeGNN</code> Two-Level Wiring:</strong> Every numbered block ①–⑧ corresponds to a concrete design purpose in the key below.</div>
+        </div>
+
+        <!-- Numbered Purpose Key for every single part of BridgeGNN -->
+        <div class="cs-purpose-grid">
+          <div class="cs-purpose-item"><span class="cs-num-tag">1</span><strong>Input Proj (D → 32 + GELU + LN):</strong> Lifts the tiny 4–11 dim rotation-invariant score stats into a 32-dim working state \(H^{(0)}\) without touching raw 768-d vectors.</div>
+          <div class="cs-purpose-item"><span class="cs-num-tag">2</span><strong>Pairwise Sum + EdgeMLP (8 → 32 → 32):</strong> Combines sender \(W_s h_i\), receiver \(W_d h_j\), and all 8 directed edge features into one <code>[N, N, 32]</code> tensor — turning raw edge features into nonlinear bridge signals and breaking GAT v1 ties.</div>
+          <div class="cs-purpose-item"><span class="cs-num-tag">3</span><strong>Source Gate \(\sigma(w_g^\top h_i)\):</strong> A learned 0-to-1 volume knob per sender passage. Silences low-evidence distractors (~80% of nodes) <em>before</em> they can pollute any neighbor.</div>
+          <div class="cs-purpose-item"><span class="cs-num-tag">4</span><strong>Mask &amp; Aggregate (<code>max</code>/<code>lse</code>/<code>attn</code>/<code>mean</code>):</strong> Collapses all \(N-1\) incoming senders into one vector \(\text{agg}_j\) per receiver. <code>max</code>/<code>lse</code> let a <em>single</em> strong bridge fire without dilution by 18 irrelevant passages.</div>
+          <div class="cs-purpose-item"><span class="cs-num-tag">5</span><strong>Concat + Update MLP + Add &amp; LayerNorm (stacked \(L\times\)):</strong> Keeps each node's own state via an inner residual wire so stacking \(L=2\text{–}4\) layers propagates 2–4 hop chains without oversmoothing (4-hop climbs 16.9% → 41.3%).</div>
+          <div class="cs-purpose-item"><span class="cs-num-tag">6</span><strong>Linear Head (32 → 1):</strong> Projects each passage's final multi-hop state \(H^{(L)}\) into a scalar graph correction \(\Delta_j\).</div>
+          <div class="cs-purpose-item"><span class="cs-num-tag">7</span><strong>Zero-Init Gate (\(\times g\), init 0):</strong> Guarantees that at epoch 0 the graph contributes literally \(0\) — the model starts at the exact baseline and only turns the graph on where validation improves.</div>
+          <div class="cs-purpose-item"><span class="cs-num-tag">8</span><strong>Outer Skip Bus (\(a \cdot \text{own} + b\)):</strong> Carries raw \(z(c)\) or \(s^{\text{CE}}\) straight past all graph layers so isolated/unlinked gold passages are never blurred away.</div>
+        </div>
+      </section>
+
+      <!-- ================================================================== -->
+      <!-- SECTION 4: HOW WE TRAINED EVERY MODEL -->
+      <!-- ================================================================== -->
+      <section id="cs-train">
+        <div class="eyebrow">Part 4 · Training Protocols</div>
+        <h2>4. How We Trained Every Model (Inputs, Splits, Losses &amp; Honest Val-Half)</h2>
+
+        <!-- SVG 7: Training Pipelines & Honest Val-Half Split -->
+        <div class="figbox">
+          <svg viewBox="0 0 840 330" role="img" aria-label="Visual training pipelines for Cross-Encoder, PassageGAT and Leaked Hybrid, BridgeGNN Standalone, and BridgeGNN Honest Val-Half Hybrid using Union-Find zero-overlap grouping.">
+            <!-- Row 1: Cross-Encoder -->
+            <rect x="6" y="8" width="828" height="66" rx="7" fill="var(--surface)" stroke="var(--orange)" stroke-width="1.3"/>
+            <text x="18" y="27" class="t-strong" style="fill:var(--orange)">1. Fine-Tuned Cross-Encoder  (ms-marco-MiniLM-L6-v2 · ~22.7M params)</text>
+            <rect x="18" y="36" width="166" height="28" rx="4" fill="var(--bg)" stroke="var(--line)"/>
+            <text x="101" y="54" text-anchor="middle" class="t-mono">train (Q, p_i) text pairs</text>
+            <line x1="184" y1="50" x2="210" y2="50" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#cs-ar)"/>
+            <rect x="214" y="36" width="218" height="28" rx="4" fill="var(--b-orange)" stroke="var(--orange)"/>
+            <text x="323" y="54" text-anchor="middle" class="t-mono">1 ep · AdamW 2e-5 · BCE</text>
+            <line x1="432" y1="50" x2="458" y2="50" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#cs-ar)"/>
+            <rect x="462" y="36" width="168" height="28" rx="4" fill="var(--bg)" stroke="var(--line)"/>
+            <text x="546" y="54" text-anchor="middle" class="t-mono">Freeze best on val @5</text>
+            <line x1="630" y1="50" x2="656" y2="50" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#cs-ar)"/>
+            <rect x="660" y="36" width="162" height="28" rx="4" fill="var(--b-purple)" stroke="var(--purple)"/>
+            <text x="741" y="54" text-anchor="middle" class="t-mono">Export train/val/dev logits</text>
+
+            <!-- Row 2: Baseline PassageGAT & Leaked Hybrid -->
+            <rect x="6" y="84" width="828" height="72" rx="7" fill="var(--surface)" stroke="var(--rose)" stroke-width="1.3"/>
+            <text x="18" y="103" class="t-strong" style="fill:var(--rose)">2. Naive PassageGAT &amp; Original Hybrid  (~198k params · LEAKED Hybrid!)</text>
+            <rect x="18" y="112" width="196" height="34" rx="4" fill="var(--b-pink)" stroke="var(--rose)"/>
+            <text x="116" y="127" text-anchor="middle" class="t-mono">train graphs [v_i, cos]</text>
+            <text x="116" y="140" text-anchor="middle" class="t-dim" style="fill:var(--rose)">Hybrid adds 99.1% train CE!</text>
+            <line x1="214" y1="129" x2="240" y2="129" stroke="var(--rose)" stroke-width="1.4" marker-end="url(#cs-ar-rose)"/>
+            <rect x="244" y="112" width="234" height="34" rx="4" fill="var(--bg)" stroke="var(--line)"/>
+            <text x="361" y="127" text-anchor="middle" class="t-mono">30 ep · AdamW 1e-3 · bs=32 Q</text>
+            <text x="361" y="140" text-anchor="middle" class="t-dim">Pointwise BCE · grad clip 1.0</text>
+            <line x1="478" y1="129" x2="504" y2="129" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#cs-ar)"/>
+            <rect x="508" y="112" width="314" height="34" rx="4" fill="var(--b-pink)" stroke="var(--rose)"/>
+            <text x="665" y="127" text-anchor="middle" class="t-strong" style="font-size:10.5px;fill:var(--rose)">Why Hybrid broke: CE is 99.1% on train vs 66.2% dev</text>
+            <text x="665" y="140" text-anchor="middle" class="t-dim">Never learned to fix real CE errors (47.7% dev)</text>
+
+            <!-- Row 3: BridgeGNN Standalone -->
+            <rect x="6" y="166" width="828" height="66" rx="7" fill="var(--surface)" stroke="var(--green)" stroke-width="1.4"/>
+            <text x="18" y="185" class="t-strong" style="fill:var(--green)">3. BridgeGNN Standalone  (13.4k–20.4k params · NO Cross-Encoder)</text>
+            <rect x="18" y="194" width="184" height="28" rx="4" fill="var(--b-green)" stroke="var(--green)"/>
+            <text x="110" y="212" text-anchor="middle" class="t-mono">train (stats₄(c), E[8])</text>
+            <line x1="202" y1="208" x2="228" y2="208" stroke="var(--green)" stroke-width="1.5" marker-end="url(#cs-ar-g)"/>
+            <rect x="232" y="194" width="272" height="28" rx="4" fill="var(--bg)" stroke="var(--line)"/>
+            <text x="368" y="212" text-anchor="middle" class="t-mono">30 ep · AdamW 3e-3 · CosineLR · Ranking Loss</text>
+            <line x1="504" y1="208" x2="530" y2="208" stroke="var(--green)" stroke-width="1.5" marker-end="url(#cs-ar-g)"/>
+            <rect x="534" y="194" width="288" height="28" rx="4" fill="var(--b-layer)" stroke="var(--green)"/>
+            <text x="678" y="212" text-anchor="middle" class="t-mono">Pick best on val (ep 0 safe) → eval dev (5 seeds)</text>
+
+            <!-- Row 4: BridgeGNN Honest Val-Half Hybrid -->
+            <rect x="6" y="242" width="828" height="82" rx="7" fill="var(--b-purple)" stroke="var(--purple)" stroke-width="1.6"/>
+            <text x="18" y="261" class="t-strong" style="fill:var(--purple)">4. BridgeGNN Honest Hybrid  (Zero CE Leakage · Union-Find Grouped Val-Half Protocol)</text>
+
+            <!-- Val split visual -->
+            <rect x="18" y="270" width="142" height="44" rx="5" fill="var(--surface)" stroke="var(--purple)"/>
+            <text x="89" y="287" text-anchor="middle" class="t-strong" style="font-size:10.5px">val split (1,926 Q)</text>
+            <text x="89" y="302" text-anchor="middle" class="t-dim">UNSEEN by CE!</text>
+
+            <line x1="160" y1="292" x2="188" y2="292" stroke="var(--purple)" stroke-width="1.6" marker-end="url(#cs-ar-purple)"/>
+
+            <rect x="192" y="270" width="150" height="44" rx="5" fill="var(--gold-soft)" stroke="var(--gold)" stroke-width="1.3"/>
+            <text x="267" y="287" text-anchor="middle" class="t-strong" style="font-size:10.5px">Union-Find Split</text>
+            <text x="267" y="302" text-anchor="middle" class="t-mono" style="font-size:9px">0 shared gold hashes</text>
+
+            <line x1="342" y1="282" x2="374" y2="282" stroke="var(--purple)" stroke-width="1.4" marker-end="url(#cs-ar-purple)"/>
+            <line x1="342" y1="302" x2="374" y2="302" stroke="var(--purple)" stroke-width="1.4" marker-end="url(#cs-ar-purple)"/>
+
+            <rect x="378" y="268" width="166" height="22" rx="4" fill="var(--surface)" stroke="var(--green)"/>
+            <text x="461" y="283" text-anchor="middle" class="t-mono" style="font-size:9.5px">Fit half (~963 Q) → train</text>
+            <rect x="378" y="294" width="166" height="22" rx="4" fill="var(--surface)" stroke="var(--blue)"/>
+            <text x="461" y="309" text-anchor="middle" class="t-mono" style="font-size:9.5px">Select half (~963 Q) → best ep</text>
+
+            <line x1="544" y1="292" x2="574" y2="292" stroke="var(--purple)" stroke-width="1.6" marker-end="url(#cs-ar-purple)"/>
+
+            <rect x="578" y="270" width="244" height="44" rx="5" fill="var(--surface)" stroke="var(--purple)" stroke-width="1.4"/>
+            <text x="700" y="287" text-anchor="middle" class="t-strong" style="font-size:10.5px;fill:var(--purple)">Eval ONCE on untouched dev</text>
+            <text x="700" y="302" text-anchor="middle" class="t-dim">963 honest Q (76.2%) beat 18k leaked Q (75.3%)!</text>
+          </svg>
+          <div class="figcap"><strong>Diagram 7 · Training Pipelines:</strong> Notice why the Honest Val-Half protocol matters — even though it uses 19× fewer training questions than the leaked training set (~963 vs. 18,012), the Cross-Encoder's error distribution on <code>val</code> matches <code>dev</code>, producing a strictly better Hybrid.</div>
+        </div>
+
+        <!-- Compact Training Spec Table -->
+        <div class="tbl"><table>
+          <thead><tr><th>Model</th><th>Train Inputs</th><th>Loss</th><th>Optimizer &amp; Schedule</th><th>Model Selection</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><strong>Bi-Encoder</strong><br><span class="mono">bge-base-en-v1.5</span></td>
+              <td><em>Frozen</em> (~109M, off-the-shelf)</td>
+              <td>—</td>
+              <td>Not fine-tuned; embeddings cached once per split</td>
+              <td>—</td>
+            </tr>
+            <tr>
+              <td><strong>Cross-Encoder</strong><br><span class="mono">ms-marco-MiniLM-L6-v2</span></td>
+              <td>All <code>(Q, title: text)</code> pairs in <code>train</code></td>
+              <td>Unweighted pointwise <code>BCE</code></td>
+              <td><code>AdamW</code>, <code>lr=2e-5</code>, <code>wd=0.01</code>, <code>bs=16</code> pairs, 1 ep, <code>max_len=512</code></td>
+              <td>Best <code>val all_gold@5</code> (tie: <code>recall@5</code>)</td>
+            </tr>
+            <tr>
+              <td><strong><code>PassageGAT</code> / Orig Hybrid</strong> (~198k)</td>
+              <td><code>train</code> graphs (<code>x[N,769/770]</code>, <code>k=3</code>)</td>
+              <td>Unweighted pointwise <code>BCE</code></td>
+              <td><code>AdamW</code>, <code>lr=1e-3</code>, <code>wd=1e-4</code>, <code>bs=32</code> Q, 30 ep, clip 1.0</td>
+              <td>Best <code>val all_gold@5</code> (1 seed)</td>
+            </tr>
+            <tr>
+              <td><strong><code>BridgeGNN</code> Standalone</strong> (13–20k)</td>
+              <td><code>train</code> (<code>node_x</code>, <code>own</code>, <code>edge_e[8]</code>)</td>
+              <td><code>Pairwise-Top5</code> or <code>ListNet</code> (ablated vs <code>BCE</code>)</td>
+              <td><code>AdamW</code>, <code>lr=3e-3</code>, <code>wd=1e-4</code>, <code>CosineLR</code>, <code>bs=64</code> Q, 30 ep, clip 1.0</td>
+              <td>Best <code>val</code> tuple <code>(@5, rec@5, @G)</code> incl. ep 0; 5 seeds MuSiQue / 3 Hotpot &amp; 2Wiki</td>
+            </tr>
+            <tr style="background:var(--b-purple)">
+              <td><strong><code>BridgeGNN</code> Honest Hybrid</strong> (13.8k)</td>
+              <td><strong>Union-Find <code>val</code> fit-half</strong> (0 shared gold w/ select-half)</td>
+              <td><code>ListNet</code> (best: 76.76%) / <code>Pairwise-Top5</code></td>
+              <td><code>AdamW</code>, <code>lr=3e-3</code>, <code>wd=1e-4</code>, <code>CosineLR</code>, <code>bs=64</code> Q, up to 60–90 ep</td>
+              <td>Best <code>select-half</code> tuple (ep 0 fallback); evaluated once on untouched <code>dev</code></td>
+            </tr>
+          </tbody>
+        </table></div>
+
+        <!-- Loss Equations Box -->
+        <div class="eq-card">
+          <div><strong>The Three Training Losses Compared:</strong></div>
+          <div><strong>Pointwise BCE</strong> (baselines — treats every passage independently, ignores within-question competition):</div>
+          $$\mathcal{L}_{\text{BCE}} = -\frac{1}{N}\sum_{i=1}^N \Big[y_i \log \sigma(\hat{y}_i) + (1 - y_i)\log(1 - \sigma(\hat{y}_i))\Big]$$
+          <div><strong>ListNet</strong> (best on Honest Hybrid — pushes probability mass onto the \(G\) gold passages <em>within</em> each question):</div>
+          $$\mathcal{L}_{\text{ListNet}} = -\frac{1}{G}\sum_{g \in \mathcal{G}} \log \frac{\exp(\hat{y}_g)}{\sum_{k=1}^N \exp(\hat{y}_k)}$$
+          <div><strong>Pairwise-Top5</strong> (penalizes every distractor \(d\) scoring near/above a gold \(g\), upweighting distractors near the rank-#5 cutoff \(\tau_5\) by up to \(3\times\)):</div>
+          $$\mathcal{L}_{\text{Pair-Top5}} = \frac{1}{|\mathcal{G}||\mathcal{D}|}\sum_{g \in \mathcal{G}}\sum_{d \in \mathcal{D}} \underbrace{\big(1 + 2\sigma(\hat{y}_d^{\text{det}} - \tau_5)\big)}_{\in (1,\, 3)\text{ hard-neg weight}} \cdot \log\!\big(1 + e^{-(\hat{y}_g - \hat{y}_d)}\big)$$
+        </div>
+      </section>
+    </article>
+  </div>
+</section>
+<!-- === END MODULE: CHEATSHEET === -->
 
 </main>
 <div id="tip" hidden></div>

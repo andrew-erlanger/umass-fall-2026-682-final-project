@@ -1114,7 +1114,7 @@
     if (printBtn) printBtn.onclick = () => window.print();
   })();
 
-  const VIEWS = ['story', 'spec', 'problem', 'rerankers', 'graph', 'experiments', 'bridge', 'plan'];
+  const VIEWS = ['story', 'cheatsheet', 'spec', 'problem', 'rerankers', 'graph', 'experiments', 'bridge', 'plan'];
   function route() {
     const raw = location.hash.slice(1);
     const slash = raw.indexOf('/');
@@ -1122,7 +1122,7 @@
     const anchorPart = slash >= 0 ? raw.slice(slash + 1) : '';
     const v = VIEWS.includes(viewPart) ? viewPart : 'story';
     VIEWS.forEach(n => { const el = $('#v-' + n); if (el) el.hidden = n !== v; });
-    $('#example-bar').hidden = v === 'story' || v === 'spec' || v === 'plan' || v === 'bridge';
+    $('#example-bar').hidden = v === 'story' || v === 'cheatsheet' || v === 'spec' || v === 'plan' || v === 'bridge';
     document.querySelectorAll('.top nav a').forEach(a => {
       if (a.getAttribute('href') === '#' + v) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');
