@@ -49,16 +49,16 @@ Luke Taylor\\
 \maketitle
 % ABSTRACT
 \begin{abstract}
-Multi-hop question answering in RAG pipelines requires retrieving multiple passages whose relevance to the query may only become apparent when considered together. Traditional re-ranking methods typically only evaluate query-passage relationships independently, potentially overlooking the connections between passages, which are essential for multi-hop reasoning. To address this limitation, we introduce BridgeGNN, a graph-based reranker that incorporates semantic similarity, lexical overlap, and entity relationships into its message-passing mechanism. In this work, we evaluate cosine-similarity, cross-encoder, GNN-based, and hybrid reranking approaches across HotpotQA, 2WikiMultiHopQA, and MuSiQue-Ans. On MuSiQue-Ans, BridgeGNN improves Complete Support Recall@5 from 66.2\% to 76.6\% over a fine-tuned cross-encoder, while the hybrid approach that combines BridgeGNN and the cross-encoder achieved 77.1\%. Through experiments randomly deleting and corrupting edges between candidate passages, we find that connections between supporting passages contribute substantially to retrieval performance, and that misleading graph connections are more detrimental than missing connections. Incorporating cross-encoder relevance scores into graph-based methods significantly reduces sensitivity to graph degradation and noise, indicating that a hybrid approach may successfully combine the advantages of both approaches: modeling connections between passages and the stability from the cross-encoder. 
+Multi-hop question answering in RAG pipelines requires retrieving multiple passages whose relevance to the query may only become apparent when considered together. Traditional re-ranking methods typically only evaluate query-passage relationships independently, potentially overlooking the connections between passages, which are essential for multi-hop reasoning. To address this limitation, we introduce BridgeGNN, a graph-based reranker that incorporates semantic similarity, lexical overlap, and entity relationships into its message-passing mechanism. In this work, we evaluate cosine-similarity, cross-encoder, GNN-based, and hybrid reranking approaches across HotpotQA, 2WikiMultiHopQA, and MuSiQue-Ans. On MuSiQue-Ans, the hybrid reranker improves Complete Support Recall@5 from 66.2\% to 77.1\% over a fine-tuned cross-encoder, and 37.6-percentage-points over the cosine similarity baseline. Through experiments randomly deleting and corrupting edges between candidate passages, we find that connections between supporting passages contribute substantially to retrieval performance, and that misleading graph connections are more detrimental than missing connections. Incorporating cross-encoder relevance scores into graph-based methods significantly reduces sensitivity to graph degradation and noise, indicating that a hybrid approach may successfully combine the advantages of both approaches: modeling connections between passages and the stability from the cross-encoder. 
 \end{abstract}
 
 %INTRO
 \section{Introduction}
-\textbf{Problem Definition and Motivation.} A key problem in RAG is determining the $k$ most relevant documents. "Bare" RAG, using a simple semantic embedding and ranking results based on cosine distance, often finds the correct documents but ranks them incorrectly. Since only the $k$ highest-ranking results are returned, the correct documents may be excluded from the returned results. A typical solution for this is to use a cross-encoder, a transformer which uses its own weights to rerank the results by relevance. In practice, this RAG using the cross-encoder reranking method yields reasonable results. However, one limitation of the RAG with cross-encoder pipeline is in handling queries requiring multiple disparate documents to be provided {\it together} to produce a sufficient response, a multi-hop question-answering (QA) task. For example, a query ``Is $A$ a $Z$?'' may require hops connecting $A$ to $B$, $B$ to $C$, and so on. If these queries together form a set $D_s$, then each member of $D_s$ may rank low in relevance, but the {\it collection} together should rank high. We require some mechanism to raise the scores of the members of $D_s$, while not raising the scores outside $D_s$ so as to lose the signal. 
+\textbf{Problem Definition and Motivation.} A key problem in RAG is determining the $k$ most relevant documents. "Bare" RAG, using a simple semantic embedding and ranking results based on cosine distance, often finds the correct documents but ranks them incorrectly. Since only the $k$ highest-ranking results are returned, the correct documents may be excluded from the returned results. A typical solution for this is to use a cross-encoder, a transformer which uses its own weights to rerank the results by relevance. In practice, this RAG using the cross-encoder reranking method yields reasonable results. However, one limitation of the RAG with cross-encoder pipeline is in handling queries requiring multiple disparate documents to be provided {\it together} to produce a sufficient response, a multi-hop question-answering (QA) task. For example, a query ``Is $A$ a $Z$?'' may require hops connecting $A$ to $B$, $B$ to $C$, and so on. If these passages together form a set $D_s$, then each member of $D_s$ may rank low in relevance, but the {\it collection} together should rank high. We require some mechanism to raise the scores of the members of $D_s$, while not raising the scores outside $D_s$ so as to lose the signal. 
 
 The problem of raising the scores in $D_s$ may be solved using a Graph Neural Network (GNN). A GNN learns the connections between facts, ``smoothing'' the scores across relevant documents, so that higher scores are propagated to the relevant documents. In our example, the ``Is $A$ a $Z$'' query may score ``$A$ is a $B$'' ($S_1$) and ``$Y$ is a $Z$'' ($S_2$) highly, because they contain $A$ and $B$, but the remaining documents of $D_s$ score low, as they do not mention $A$ or $Z$. A GNN learns to propagate the high scores of $S_1$ and $S_2$ throughout $D_s$, so that the relative rankings of $D_s$ rise. This allows the full chain of relevant information to be returned.
 
-The theoretical basis of performance improvement in RAG via GNN is thus laid out, but the question is empirical support. GNNs have been shown to provide accuracy improvements over bare RAG and in RAG with cross-encoder in particular settings, but not as a hybrid RAG (cross-encoder combined with GNN system), and not testing for performance or resilience under misleading graph data (graph noise). These are the gaps in the literature the authors hope to fill.
+The theoretical basis of performance improvement in RAG via GNN is thus laid out, but the question is empirical support. GNNs have been shown to provide accuracy improvements over bare RAG and in RAG with cross-encoder in particular settings, but not as a hybrid RAG (cross-encoder combined with a GNN system), and not testing for performance or resilience under misleading graph data (graph noise). These are the gaps in the literature the authors hope to fill.
 
 In this work, we introduce BridgeGNN, a graph-based reranker that incorporates semantic similarity, lexical overlap, and entity relationships into its message-passing mechanism. We further investigate a combined approach of a hybrid cross-encoder--BridgeGNN that combines both the inter-passage relationships and the strength of cross-encoder relevance scores. Furthermore, different methods of reranking including cosine similarity (baseline), cross-encoder reranking, BridgeGNN, and the hybrid method will be evaluated for multi-hop question answering QA. Given a question and a set of passages, the \textbf{task} will be to rank the passages in order of relevance such that relevant candidates are retrieved in the top results.
 
@@ -67,10 +67,10 @@ In this work, we introduce BridgeGNN, a graph-based reranker that incorporates s
 \begin{itemize} [leftmargin=1.2em]
     \item Can hybrid cross-encoder--BridgeGNN reranking improve retrieval accuracy over either separated method alone?
     \item How does the connectivity between supporting passages influence the performance of GNN-based and hybrid rerankers compared to cross-encoder reranking?
-    \item How does graph noise affect the reliability of GNN-based and hybrid reranking method compared to traditional reranking methods?
+    \item How does graph noise affect the reliability of GNN-based and hybrid reranking methods compared to traditional reranking methods?
 \end{itemize}
 
-\textbf{Approach, Contributions, and Key Findings.} The contributions of this paper include three aspects. Firstly, we propose a hybrid reranking technique that combines the graph-based information extracted and the relevance scores provided by the cross-encoder to enhance the task of retrieving full evidence support. Secondly, we intentionally run edge deletion and edge corruption experiments in order to study the impact of graph connectivity and graph corruption on reranking results. Lastly, our experimental results empirically show that inter-passage relationships are helpful for evidence retrieval, supported by the results hybrid cross-encoder--BridgeGNN is superior to the fine-tuned cross-encoder with 10.9 percentage points higher and 37.6 percentage points higher in Complete Support Recall@5 metric on MuSiQue-Ans.
+\textbf{Approach, Contributions, and Key Findings.} The contributions of this paper include three aspects. Firstly, we propose a hybrid reranking technique that combines the graph-based information extracted and the relevance scores provided by the cross-encoder to enhance the task of retrieving full evidence support. Secondly, we intentionally run edge deletion and edge corruption experiments in order to study the impact of graph connectivity and graph corruption on reranking results. Lastly, our experimental results empirically show that inter-passage relationships are helpful for evidence retrieval, supported by the results hybrid cross-encoder--BridgeGNN is superior to the fine-tuned cross-encoder with 10.9 percentage points higher and 37.6 percentage points higher than cosine similarity approach in the Complete Support Recall@5 metric on MuSiQue-Ans.
 
 %RELATED WORK
 \section{Related work}
@@ -80,22 +80,22 @@ GraphER~\cite{miao2026grapher} builds a graph from retrieved candidate passages 
 
 G-RAG~\cite{dong2024grag} places a GNN reranker between retrieval and answer generation, combining document connections with semantic information derived from Abstract Meaning Representation graphs. Its reported improvements suggest that relationships between documents can help identify evidence whose relevance is difficult to assess independently. This motivates our GNN reranking model and comparison with a trained cross-encoder. Whereas G-RAG evaluates Natural Questions and TriviaQA, our study examines multi-hop benchmarks and explicitly measures how missing or incorrect connections affect retrieval.
 
-HybRank~\cite{zhang2023hybrank} constructs passage relationships using the lexical and semantic similarity scores between candidate passages and a shared set of anchor passages. Transformer layers then combine similarity patterns between the passages to produce context-dependent rankings. The paper suggests that by using the internal relationships between the passages can improve the retrieval and reranking systems and surpass independent query-passage scoring. HybRank helps to motivate our hybrid system approach and serves as a good comparative tool.
+HybRank~\cite{zhang2023hybrank} constructs passage relationships using the lexical and semantic similarity scores between candidate passages and a shared set of anchor passages. Transformer layers then combine similarity patterns between the passages to produce context-dependent rankings. The paper suggests that by using the internal relationships between the passages can improve the retrieval and reranking systems and surpass independent query-passage scoring.
 
-Other multi-hop QA systems such as DFGN~\cite{qiu2019dfgn} and HGN~\cite{fang2020hgn} also pass evidence across entity and passage graphs to recover all passages in a reasoning chain; however, they relay on other data structures such as external knowledge graphs that may not be present in a real-world, lightweight reranking setting. This presents an opportunity to explore other methods for extracting relationships between passages such as key entity and lexical overlap.
+Other multi-hop QA systems such as DFGN~\cite{qiu2019dfgn} and HGN~\cite{fang2020hgn} also pass evidence across entity and passage graphs to recover all passages in a reasoning chain. However, these techniques build more complex entities and hierarchies for multi-hop reasoning questions, while our approach focuses on lightweight relationships at the passage level for re-ranking purposes. This presents an opportunity to explore other methods for extracting relationships between passages such as key entity and lexical overlap.
 
-\textbf{Research Gap and Our Approach.} Expanding on the related works, this paper investigates whether combining a cross-encoder relevance score with a GNN can help with complete evidence retrieval in multi-hop question answering tasks. While previous work has mainly concentrated on the effectiveness of the retrieval process, the performance of graph-based rerankers subject to non-supporting passage connections has received limited attention so far. To address this issue, we further examine how sensitive graph-based and hybrid models are to the connectivity of supporting passages, edge deletion, and edge insertion.
+\textbf{Research Gap and Our Approach.} Expanding on the related works, this paper investigates whether combining a cross-encoder relevance score with a GNN can help with complete evidence retrieval in multi-hop question answering tasks. While previous work has mainly concentrated on the effectiveness of the retrieval process, the performance of graph-based rerankers subject to non-supporting passage connections has received limited attention so far. To address this issue, we further examine how sensitive graph-based and hybrid models are to supporting-passage connectivity, edge deletion, and edge-feature corruption.
 
 \section{Data}
 \textbf{Data Sources and Characteristics.} Three public benchmark datasets obtained from the Hugging Face Hub with questions, passages, answers, and supporting evidence annotations are used. These datasets are different in their construction procedures and reasoning complexity, allowing the evaluation of reranking methods under diverse multi-hop conditions.
 
 \begin{itemize}[leftmargin=1.2em]
     \item \textbf{MuSiQue-Ans}: MuSiQue-Ans was constructed by grouping questions into multi-hop questions with a manual preprocessing step to reduce reasoning shortcuts. The dataset contains 19,938 training examples, 2,417 development examples, and 2,459 test examples. Each question contains 20 titled candidate paragraphs per question with 2--4 supporting passages and hop/decomposition information. The dataset also contains hop count and question decomposition, making MuSiQue-Ans appropriate for evaluating how evidence connectivity influences reranking performance~\cite{trivedi2022musique}.
-    \item \textbf{2WikiMultiHopQA}: The dataset was created by extracting information from Wikipedia articles and Wikidata based on logical reasoning and a question template. 2WikiMultiHopQA has 167,454 in the training set, 12,576 in the development set, and 12,576 in the testing set, with 10 named candidate passages for each question. ~\cite{ho2020wiki}.
+    \item \textbf{2WikiMultiHopQA}: The dataset was created by extracting information from Wikipedia articles and Wikidata based on logical reasoning and a question template. 2WikiMultiHopQA has 167,454 in the training set, 12,576 in the development set, and 12,576 in the testing set, with 10 named candidate passages for each question ~\cite{ho2020wiki}.
     \item \textbf{HotpotQA}: HotpotQA was formed using crowdsourcing, where the workers created questions that require answers from multiple Wikipedia articles and identified sentences that would support the answer. There are 90,447 questions in the training set and 7,405 in the development set, with each question having 10 possible paragraphs as answers (2 supporting and 8 distracting pieces of evidence)~\cite{yang2018hotpot}.
 \end{itemize}
 
-\textbf{Annotations and Preprocessing.} We create a standardized annotation of the original evidence by assigning a common passage-level label to each candidate passage indicating whether it is related to the passage. MuSiQue-Ans provides explicit passage-level labels, whereas HotpotQA and 2WikiMultiHopQA provide sentence-level labels for their facts. Therefore, for HotpotQA and 2WikiMultiHopQA, we create passage-level labels by checking whether the candidate passage title matches any supporting sentence.
+\textbf{Annotations and Preprocessing.} We create a standardized annotation of the original evidence by assigning a common passage-level label to each candidate passage indicating whether it supports the question. MuSiQue-Ans provides explicit passage-level labels, whereas HotpotQA and 2WikiMultiHopQA provide sentence-level labels for their facts. Therefore, for HotpotQA and 2WikiMultiHopQA, we create passage-level labels by checking whether the candidate passage title matches any supporting sentence within the passage.
 
 A standardized preprocessing pipeline is applied across all three datasets to ensure consistency and fair comparisons among reranking methods. Whitespace normalization is performed for all questions, passage titles, and textual passage contents. All empty distractor passages are removed, along with questions containing empty supporting passages to preserve evidence completeness. Duplicate passages are also merged based on their normalized titles and textual content, keeping a positive relevance label if any duplicate is annotated as supporting evidence. Questions containing fewer than two supporting passages or no distractors are excluded to preserve the multi-hop nature of the reranking task.
 
@@ -127,7 +127,7 @@ One exception is that for the hybrid reranker, the validation set is further spl
 \section{Methods and Experimental Setup}
 \label{sec:methods}
 
-\subsection{Task and Evaluation}
+\subsection{Task and Evaluation Metrics}
 \label{sec:task}
 
 Each question $q$ comes with a fixed candidate set $P=\{p_1,\dots,p_N\}$
@@ -172,7 +172,7 @@ tokens, and gradient clipping at 1.0. The checkpoint with the best validation
 $\mathrm{CSR@}5$ is stored. The CE scores each candidate independently and never
 observes the other candidates.
 
-\subsection{Baseline kNN GNN and Design Diagnosis}
+\subsection{Baseline kNN GNN}
 \label{sec:knn_gnn}
 
 As a conventional graph-reranking baseline, we implement a two-layer Graph Attention Network (PassageGAT) in PyTorch Geometric~\cite{velickovic2018gat,fey2019pyg}. For each question, we construct an unweighted $k$-nearest-neighbor graph with $k=3$. To build this graph, we use the BGE encoder~\cite{xiao2023cpack} to embed passages into length-normalized 768-dimensional vectors and take their pairwise cosine similarities, selecting each passage's top $k=3$ most similar neighbors (made undirected, with self-loops) to form the edges of the graph. As input to the GNN, each passage node $p_i$ is represented by its 768-dimensional embedding vector concatenated with its cosine similarity to the question $q$, $c_i = \mathbf{e}_q^\top \mathbf{e}_{p_i}$, giving $[\mathbf{e}_{p_i};\, c_i]$ ($\approx$198k parameters; a naive hybrid variant also appends the frozen cross-encoder score $s_i^{\text{CE}}$). The network applies a first GATConv layer (4 attention heads of 64 channels, ReLU, and dropout 0.1) followed by a final single-head GATConv layer, producing a scalar logit per passage. Models are trained with unweighted node-level binary cross-entropy (BCE) using AdamW~\cite{loshchilov2019adamw} (learning rate $10^{-3}$, weight decay $10^{-4}$, batch size 32, 30 epochs), selecting checkpoints by validation $\mathrm{CSR@}5$.
@@ -243,7 +243,7 @@ a distractor, or non-supporting passage. To study robustness to graph noise (our
 or replacing their feature vectors with features of randomly chosen edges from
 the same question, and average over five seeds (three seeds for the density experiment). Supporting labels are used only to choose which edge to remove in the targeted test, never as model inputs.
 
-\subsection{Implementation}
+\subsection{Additional Experimental Settings}
 \label{sec:implementation}
 
 All code is in PyTorch and PyTorch Geometric. Full runs were executed on an
@@ -284,7 +284,7 @@ These results suggest that simply connecting passages based on semantic similari
 
 BridgeGNN substantially improves on the kNN GNN across all three datasets. The most significant improvement is on the MuSiQue-Ans dataset, where BridgeGNN achieves an increase of 40.2 percentage points over kNN GNN and a 10.5 percentage point increase over cross-encoder. This result provides evidence that the relationship between passages provides valuable signal for accurate retrieval of support documents.
 
-Additionally, the hybrid model achieves the highest performance across all three evaluation datasets, tying with BridgeGNN on 2WikiMultiHopQA. The improvements over BridgeGNN are very modest with only a 0.5 and 0.4 percentage point increase over HotpotQA and MuSiQue-Ans. The majority of the improvement over the cross-encoder is therefore attributable to the graph model. However, as explored in Section 5.4, the benefits of including the cross-encoder component to the reranking is apparent when considering the potential for graph noise in the form of misleading or absent connections between passages. 
+Additionally, the hybrid model achieves the highest performance across all three evaluation datasets, tying with BridgeGNN on 2WikiMultiHopQA. The improvements over BridgeGNN are very modest with only a 0.5 and 0.4 percentage point increase over HotpotQA and MuSiQue-Ans. The majority of the improvement over the cross-encoder is therefore attributable to the graph model. However, as explored in Section 5.4, the benefits of including the cross-encoder component to the reranking are apparent when considering the potential for graph noise in the form of misleading or absent connections between passages. 
 
 \subsection{Importance of Graph Construction}
 
@@ -295,7 +295,7 @@ The original kNN GNN graph construction used cosine similarity between passage e
 
 Importantly though, semantic similarity and participation in a reasoning chain used to answer a question are distinct properties. For example, say document $A$ and $B$ are the two support documents needed to answer query $Q$. It may be the case that $\text{similarity}(Q, A)$ is high, $\text{similarity}(Q, B)$ is low, but $\text{similarity}(A, B)$ is high. In this case, the kNN GNN approach properly recognizes that $A$ and $B$ should have an edge between them. But if $\text{similarity}(A, B)$ is low, then the model will not recognize a connection between the support passages $A$ and $B$, and it may fail to properly recognize the significance of passage $B$. 
 
-BridgeGNN addresses this aspect of the problem by explicitly encoding key entity relationships like explicit title relationships, lexical similarity, and entity overlap in its edge representations. These additional features allow the model to distinguish between passages with different types of relationships. 
+BridgeGNN addresses this problem by explicitly encoding key entity relationships like explicit title relationships, lexical similarity, and entity overlap in its edge representations. These additional features allow the model to distinguish between passages with different types of relationships. 
 
 The dense graph construction also ensures that potentially important connections are not left out on the basis of low semantic similarity. However, BridgeGNN differs from the original kNN GNN in several additional ways, including a residual connection. Therefore, not all of the improvement can be attributed solely to the improvements in passage relationship representation.
 
@@ -325,7 +325,7 @@ Fully connected & 66.2 & \textbf{73.9} & \textbf{76.7} \\
 \end{tabular}
 \end{table}
 
-As seen in Table~\ref{tab:graph_density}, both BridgeGNN and hybrid improve performance as the number of edges adjacent to each node increases. The gap between $k=5$ and fully connected is a 11.0 percentage point increase for BridgeGNN and a 7.1 percentage point increase for hybrid. 
+As seen in Table~\ref{tab:graph_density}, both BridgeGNN and hybrid improve performance as the number of edges adjacent to each node increases. The gap between $k=5$ and fully connected is an 11.0 percentage point increase for BridgeGNN and a 7.1 percentage point increase for hybrid. 
 
 We explicitly measure the importance of the connection between the true supporting passages by conducting the paired deletion experiment described in Section 4.5 on 1,252 MuSiQue development questions containing exactly two supporting passages. 
 
@@ -356,7 +356,7 @@ Notably, hybrid exhibits a similar but much less dramatic decrease from 85.6 to 
 Overall, these experiments suggest that the performance of graph-based rerankers depends substantially on the availability of the connection between supporting passages. They also suggest that connections between supporting passages and distractor passages are far less important but still potentially valuable for reranking. Additionally, these results demonstrate that hybrid methods reduce the risk associated with inaccurate graph construction.
 
 \subsection{Robustness to Graph Degradation}
-We evaluated the robustness of BridgeGNN and hybrid to random edge deletion and edge-feature corruption on the MuSiQue dataset. These robustness experiments use multiple trained checkpoints and random seeds. As a result, the average performance differs slightly from the configurations reported in Table~\ref{tab:graph_density}. 
+We evaluated the robustness of BridgeGNN and hybrid to random edge deletion and edge-feature corruption on the MuSiQue dataset. These robustness experiments use multiple trained checkpoints and random seeds. As a result, the average performance differs slightly from the configurations reported in Table~\ref{tab:reranking_results}. 
 
 \begin{figure*}[t]
     \centering
@@ -376,7 +376,7 @@ We evaluated the robustness of BridgeGNN and hybrid to random edge deletion and 
 This result is consistent with the architecture of BridgeGNN which retains the original relationship between query and passage  through a residual scoring connection. In the absence of other signal from passage to passage relationships, the model defaults to the original cosine similarity between query and passage. 
 The hybrid model is considerably more robust to edge deletion. Its performance declines to 66.1\% when all edges are removed. Again this result is consistent with the architecture of the hybrid model. In the absence of a graph, the hybrid achieves almost the same score as the pure cross-encoder which measured in at 66.2\%. At 50\% edge deletion, the hybrid model scores a Complete Support Recall@5 of 67.6\%.
 
-These results emphasize the importance of preserving an independent relevance estimate withing the graph-based architecture. While both models benefit from message-passing, the hybrid model retains a significantly higher performance when graph relationships become unavailable.
+These results emphasize the importance of preserving an independent relevance estimate within the graph-based architecture. While both models benefit from message-passing, the hybrid model retains a significantly higher performance when graph relationships become unavailable.
 
 \textbf{Edge-feature Corruption.} As shown in Figure~\ref{fig:graph_robustness},
 randomly corrupting edges results in a larger performance decrease than randomly deleting edges at the same perturbation rate. Observing at a perturbation rate of 50\%, BridgeGNN achieves 56.5\% Complete Support Recall@5 under edge deletion and 44.4\% under edge corruption. Also at 50\% perturbation rate, the hybrid model has a significantly smaller performance gap, achieving 67.6\% for edge deletion and 63.1\% for edge corruption. 
@@ -391,7 +391,7 @@ An important consideration in interpreting these results is the extent to which 
 In one experiment, a question-blind variant of BridgeGNN achieves 52.8\% Complete Support Recall@5 on MuSiQue, exceeding the cosine similarity baseline of 39.5\% reported in
 Table~\ref{tab:reranking_results}. This finding indicates that relationships between candidate passages contain predictive information about the which passages are supporting passages, even in the absence of the question in the dataset. 
 
-One possible explanation is that this reflects a property of some multi-hop QA datasets wherein only the supporting passages exhibit a multi-hop structure. In this case, graph method evaluations may be optimistic in the sense that real world datasets may not contain this shortcut. It may be the case that the graph methods tested exploit this property to identify mutually related passages without fully determining whether those passages answer the question. 
+One possible explanation is that this reflects a property of some multi-hop QA datasets wherein only the supporting passages exhibit a multi-hop structure. In this case, our graph method evaluations may be optimistic in the sense that real world datasets may not contain this shortcut. It may be the case that the graph methods tested exploit this property to identify mutually related passages without fully determining whether those passages answer the question. 
 
 This observation does not account for the entirety of BridgeGNN's performance, as the model with questions included still significantly outperforms its question-blind counterpart (by 23.9 percentage points). Still, it suggests that some of the observed improvements may arise from this shortcut.
 
@@ -399,9 +399,9 @@ Further evaluation in an open-retrieval setting is necessary to determine whethe
 
 
 \section{Discussion and Conclusion}
-\textbf{Overall Findings.} Our results suggest that modeling the relationship between documents can be useful when question answer instances have a multi-hop structure. On MuSiQue-Ans, the hybrid model improves Complete Support Recall@5 by about 10.9 percentage points, but only 0.4 percentage points over BridgeGNN. The connectivity experiments also suggest the relationships among supporting paragraphs are important, and semantic similarity alone is not enough for detecting connections between the passages.
+\textbf{Overall Findings.} Our results suggest that modeling the relationship between documents can be useful when question answer instances have a multi-hop structure. On MuSiQue-Ans, the hybrid model improves Complete Support Recall@5 by about 10.9 percentage points over the cross-encoder, but only 0.4 percentage points over BridgeGNN. The connectivity experiments also suggest the relationships among supporting paragraphs are important, and semantic similarity alone is not enough for detecting connections between the passages.
 
-\textbf{Implications}. The benefit of including the cross-encoder component of the reranker appears to be that it makes the reranking process more robust to graph noise and graph model failures. 
+\textbf{Implications}. The benefit of including the cross-encoder component of the reranker appears to be that it makes the reranking process more robust to graph noise and graph model failures. While passage relationships can hold important signal for reranking, including a cross-encoder component remains important.
 
 \textbf{Limitations.} Notably, we did not test the models on a set of questions and answers that include a mixture of multi-hop and non-multi-hop instances. Our results may then be slightly optimistic in favor of graph-based models. Future work should investigate the performance of cross-encoder, graph-based, and hybrid methods on a dataset which is representative of other real world RAG instances. 
 
@@ -409,9 +409,9 @@ Further evaluation in an open-retrieval setting is necessary to determine whethe
 \section{Limitations and Ethics Statement}
 While our findings demonstrate the potential of graph-based and hybrid reranking, several limitations and ethical considerations should be acknowledged.
 
-\textbf{Limitations.} This work is limited to only three datasets including predefined support passages. In HotpotQA and 2WikiMultiHopQA, only 10 candidate passages are supplied in the dataset, compared to 20 candidate passages in MuSiQue-Ans. This means that even random selection of support passages will result in greater Complete Support Recall@5 for HotpotQA and 2WikiMultiHopQA. This is a limitation of the figures in Table~\ref{tab:reranking_results}, which must be interpreted in this context. Another limitation is that our robustness experiments (5.2--5.4) are only completed using the MuSiQue-Ans dataset. A more 
+\textbf{Limitations.} This work is limited to only three datasets including predefined support passages. In HotpotQA and 2WikiMultiHopQA, only 10 candidate passages are supplied in the dataset, compared to 20 candidate passages in MuSiQue-Ans. This means that even random selection of support passages will result in greater Complete Support Recall@5 for HotpotQA and 2WikiMultiHopQA. This is a limitation of the figures in Table~\ref{tab:reranking_results}, which must be interpreted in this context. Another limitation is that our robustness experiments (5.3--5.4) are only completed using the MuSiQue-Ans dataset. A more 
 comprehensive analysis of these experiments on multiple datasets 
-should be completed in future work. Lastly, the way this work tested graph edge corruption may not be reflective of real world graph noise and graph model failures. Instead of randomly replacing entire edge feature vectors, future work may instead opt to randomly perturb individual elements of the vectors at random and then observe resulting changes in performance.
+should be completed in future work. Lastly, the way this work tested graph edge corruption may not be reflective of real world graph noise and graph model failures. Instead of randomly replacing entire edge feature vectors, future work may instead opt to randomly perturb individual elements of the vectors and then observe resulting changes in performance.
 
 \textbf{Ethical Considerations.}
 Ethically, our models may inherit biases from the structure of 
@@ -427,14 +427,11 @@ Table~\ref{tab:contributions} summarizes the individual
 contributions of each team member to the research design,
 implementation, experimentation, and manuscript preparation.
 
-\vspace{0.5em}
-
-\begin{table*}[!t]
+\begin{strip}
 \centering
-\caption{Individual contributions of team members.}
-\label{tab:contributions}
+\captionof{table}{Individual contributions of team members.}\label{tab:contributions}
 
-\renewcommand{\arraystretch}{1.3}
+\renewcommand{\arraystretch}{1.1}
 
 \begin{tabularx}{\textwidth}{
     @{}p{3.2cm}
@@ -451,7 +448,7 @@ managed project coordination, repository setup,
 and documentation; contributed to writing and
 revising the final report. \\
 
-\addlinespace[5pt]
+\addlinespace[2pt]
 
 Bao Nguyen &
 Contributed to drafting the project proposal;
@@ -460,7 +457,7 @@ GNN-based reranker; contributed to designing and
 writing the research poster; contributed to writing
 and revising the final report. \\
 
-\addlinespace[5pt]
+\addlinespace[2pt]
 
 Justin Ly &
 Contributed to drafting the project proposal;
@@ -469,7 +466,7 @@ data preprocessing pipeline; contributed to preparing
 the results section of the research poster;
 contributed to writing and revising the final report. \\
 
-\addlinespace[5pt]
+\addlinespace[2pt]
 
 Luke Taylor &
 Contributed to drafting the project proposal;
@@ -480,7 +477,7 @@ and revision of the final report. \\
 
 \bottomrule
 \end{tabularx}
-\end{table*}
+\end{strip}
 
 \vspace{1em}
 

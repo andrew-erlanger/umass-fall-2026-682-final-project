@@ -1,4 +1,3 @@
-@String(PAMI = {IEEE Trans. Pattern Anal. Mach. Intell.})
 @String(IJCV = {Int. J. Comput. Vis.})
 @String(CVPR= {IEEE Conf. Comput. Vis. Pattern Recog.})
 @String(ICCV= {Int. Conf. Comput. Vis.})
@@ -123,7 +122,7 @@ year = 2005
 
 % [2] G-RAG
 @article{dong2024grag,
-  title={Don't Forget to Connect! Improving RAG with Graph-based Reranking},
+  title={Don't Forget to Connect! Improving {RAG} with Graph-based Reranking},
   author={Dong, Jialin and Fatemi, Bahare and Perozzi, Bryan and Yang, Lin F. and Tsitsulin, Anton},
   journal={arXiv preprint arXiv:2405.18414},
   year={2024},
@@ -184,17 +183,24 @@ year = 2005
   title={Retrieval-Augmented Generation for Knowledge-Intensive {NLP} Tasks},
   author={Lewis, Patrick and Perez, Ethan and Piktus, Aleksandra and Petroni, Fabio and Karpukhin, Vladimir and Goyal, Naman and K{\"u}ttler, Heinrich and Lewis, Mike and Yih, Wen-tau and Rockt{\"a}schel, Tim and Riedel, Sebastian and Kiela, Douwe},
   booktitle={Advances in Neural Information Processing Systems},
+  volume={33},
+  pages={9459--9474},
   year={2020},
-  url={https://arxiv.org/abs/2005.11401}
+  url={https://proceedings.neurips.cc/paper/2020/hash/6b493230205f780e1bc26945df7481e5-Abstract.html}
 }
 
 % [8] BGE / C-Pack
-@article{xiao2023cpack,
-  title={{C-Pack}: Packaged Resources To Advance General {C}hinese Embedding},
-  author={Xiao, Shitao and Liu, Zheng and Zhang, Peitian and Muennighoff, Niklas},
-  journal={arXiv preprint arXiv:2309.07597},
-  year={2023},
-  url={https://arxiv.org/abs/2309.07597}
+@inproceedings{xiao2023cpack,
+  title={{C-Pack}: Packed Resources For General Chinese Embeddings},
+  author={Xiao, Shitao and Liu, Zheng and Zhang, Peitian 
+        and Muennighoff, Niklas and Lian, Defu 
+        and Nie, Jian-Yun},
+  booktitle={Proceedings of the 47th International ACM SIGIR Conference on Research and Development in Information Retrieval},
+  pages={641--649},
+  publisher={Association for Computing Machinery},
+  doi={10.1145/3626772.3657878},
+  year={2024},
+  url={https://doi.org/10.1145/3626772.3657878}
 }
 
 % [9] BERT reranking
@@ -215,19 +221,19 @@ year = 2005
   url={https://arxiv.org/abs/1710.10903}
 }
 
-% Andrew's net-new verified references (excluding velickovic2018gat and xiao2023cpack already in main.bib)
-
 @inproceedings{brody2022gatv2,
   title={How Attentive are Graph Attention Networks?},
   author={Brody, Shaked and Alon, Uri and Yahav, Eran},
-  booktitle={International Conference on Learning Representations (ICLR)},
+  booktitle={International Conference on Learning Representations},
   year={2022}
 }
 
 @inproceedings{bachlechner2021rezero,
   title={{ReZero} is All You Need: Fast Convergence at Large Depth},
-  author={Bachlechner, Thomas and Majumder, Bodhisattwa Prasad and Mao, Huanru Henry and Cottrell, Garrison W. and McAuley, Julian},
-  booktitle={Proceedings of the Thirty-Seventh Conference on Uncertainty in Artificial Intelligence (UAI)},
+  author={Bachlechner, Thomas and Majumder, Bodhisattwa Prasad and Mao, Henry and Cottrell, Gary and McAuley, Julian},
+  booktitle={Proceedings of the Thirty-Seventh Conference on Uncertainty in Artificial Intelligence},
+  publisher={PMLR},
+  url={https://proceedings.mlr.press/v161/bachlechner21a.html},
   series={Proceedings of Machine Learning Research},
   volume={161},
   pages={1352--1361},
@@ -237,7 +243,9 @@ year = 2005
 @inproceedings{qiu2019dfgn,
   title={Dynamically Fused Graph Network for Multi-hop Reasoning},
   author={Qiu, Lin and Xiao, Yunxuan and Qu, Yanru and Zhou, Hao and Li, Lei and Zhang, Weinan and Yu, Yong},
-  booktitle={Proceedings of the 57th Annual Meeting of the Association for Computational Linguistics (ACL)},
+  booktitle={Proceedings of the 57th Annual Meeting of the Association for Computational Linguistics},
+  doi={10.18653/v1/P19-1617},
+  url={https://aclanthology.org/P19-1617/},
   pages={6140--6150},
   year={2019},
   publisher={Association for Computational Linguistics}
@@ -246,7 +254,9 @@ year = 2005
 @inproceedings{fang2020hgn,
   title={Hierarchical Graph Network for Multi-hop Question Answering},
   author={Fang, Yuwei and Sun, Siqi and Gan, Zhe and Pillai, Rohit and Wang, Shuohang and Liu, Jingjing},
-  booktitle={Proceedings of the 2020 Conference on Empirical Methods in Natural Language Processing (EMNLP)},
+  booktitle={Proceedings of the 2020 Conference on Empirical Methods in Natural Language Processing},
+  doi={10.18653/v1/2020.emnlp-main.710},
+  url={https://aclanthology.org/2020.emnlp-main.710/},
   pages={8823--8838},
   year={2020},
   publisher={Association for Computational Linguistics}
@@ -255,7 +265,7 @@ year = 2005
 @inproceedings{cao2007listnet,
   title={Learning to Rank: From Pairwise Approach to Listwise Approach},
   author={Cao, Zhe and Qin, Tao and Liu, Tie-Yan and Tsai, Ming-Feng and Li, Hang},
-  booktitle={Proceedings of the 24th International Conference on Machine Learning (ICML)},
+  booktitle={Proceedings of the 24th International Conference on Machine Learning},
   pages={129--136},
   year={2007}
 }
@@ -263,7 +273,7 @@ year = 2005
 @inproceedings{burges2005ranknet,
   title={Learning to Rank using Gradient Descent},
   author={Burges, Chris and Shaked, Tal and Renshaw, Erin and Lazier, Ari and Deeds, Matt and Hamilton, Nicole and Hullender, Greg},
-  booktitle={Proceedings of the 22nd International Conference on Machine Learning (ICML)},
+  booktitle={Proceedings of the 22nd International Conference on Machine Learning},
   pages={89--96},
   year={2005}
 }
@@ -271,7 +281,7 @@ year = 2005
 @inproceedings{wang2020minilm,
   title={{MiniLM}: Deep Self-Attention Distillation for Task-Agnostic Compression of Pre-Trained Transformers},
   author={Wang, Wenhui and Wei, Furu and Dong, Li and Bao, Hangbo and Yang, Nan and Zhou, Ming},
-  booktitle={Advances in Neural Information Processing Systems (NeurIPS)},
+  booktitle={Advances in Neural Information Processing Systems},
   volume={33},
   pages={5776--5788},
   year={2020}
@@ -287,6 +297,6 @@ year = 2005
 @inproceedings{loshchilov2019adamw,
   title={Decoupled Weight Decay Regularization},
   author={Loshchilov, Ilya and Hutter, Frank},
-  booktitle={International Conference on Learning Representations (ICLR)},
+  booktitle={International Conference on Learning Representations},
   year={2019}
 }
